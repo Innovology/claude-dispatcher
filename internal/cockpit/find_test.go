@@ -390,6 +390,23 @@ func TestFindRendersOnATinyTerminal(t *testing.T) {
 	}
 }
 
+// When the screen is too short for every hit, the ones drawn are the ones
+// around the selection: the row marked is the row enter opens.
+func TestFindShortScreenKeepsTheSelectionDrawn(t *testing.T) {
+	m := findModel(t)
+	m = press(m, "/")
+	for range 4 {
+		m = press(m, "down") // onto the fifth: alpha__spike
+	}
+	box := ansi.Strip(strings.Join(m.findBox(60, 2), "\n"))
+	if !strings.Contains(box, "▸   alpha__spike") {
+		t.Errorf("the selected hit should be drawn, marked, in a two-row box:\n%s", box)
+	}
+	if strings.Contains(box, "one") {
+		t.Errorf("a two-row box should draw the hits around the selection, not the top:\n%s", box)
+	}
+}
+
 // A line drawn over another keeps what is either side of it, colours and all,
 // and is exactly as wide as the line it replaced.
 func TestOverlayLineKeepsBothSides(t *testing.T) {

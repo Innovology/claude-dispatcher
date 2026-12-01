@@ -277,9 +277,11 @@ func (m model) findOpenItem(it findItem) (model, tea.Cmd) {
 	if m.lens != "floor" {
 		m = m.switchLens("floor")
 	}
-	// A form that only stands in for the table, or one opened and left as it
-	// opened, is not work in progress: it goes, so the table it covers — and
-	// the row about to flash on it — is what the human sees.
+	// A form opened with d and left as it opened (the palette is reachable
+	// from it only then) is not work in progress: it goes, so the table it
+	// covers — and the row about to flash on it — is what the human sees. The
+	// form that stands in for an empty table needs nothing: the only rows it
+	// can be covering are history's, and the history filter takes it down.
 	if m.cqDispatch && m.dxAtRest() {
 		m = m.dxReset()
 	}
@@ -361,10 +363,13 @@ func findBoxWidth(w int) int {
 func (m model) findBox(boxW, maxRows int) []string {
 	cw := maxi(1, boxW-4) // inside the border and one column of air each side
 	hits, matched, of := m.findHits()
-	if len(hits) > maxRows {
-		hits = hits[:maxi(0, maxRows)]
-	}
+	// A terminal too short for every hit draws the ones around the selection,
+	// so the row marked is always the one enter opens.
 	at := m.findCursor(hits)
+	if maxRows = maxi(0, maxRows); len(hits) > maxRows {
+		from := maxi(0, at-maxRows+1)
+		hits, at = hits[from:from+maxRows], at-from
+	}
 	border := func(s string) string { return fg(cDim, s) }
 	side := func(s string) string { return border("│") + " " + s + " " + border("│") }
 
