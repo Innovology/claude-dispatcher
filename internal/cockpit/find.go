@@ -23,11 +23,14 @@ package cockpit
 // feature was asked for in. It is drawn over the table rather than instead of
 // it: the table is the context, and the bar is a question asked of it.
 //
-// Opened on the history table it is a search of history, and nothing else:
-// the finished dispatchers, newest first, so with nothing typed the bar is the
-// top of the list it was opened over. Listing the live table first there put
-// five dispatchers that were not in history between the human and the one
-// they had gone to history to find.
+// Opened on a history list it is a search of history, and nothing else: the
+// finished dispatchers, newest first, so with nothing typed the bar is the top
+// of the list it was opened over. Listing the live table first there put five
+// dispatchers that were not in history between the human and the one they had
+// gone to history to find. On triage's history table that is every finished
+// dispatcher; on the product panel's history tab it is that product's, all of
+// them, the older ones the tab cuts at historyMax included, and enter does
+// what enter does on the tab: the resume line.
 //
 // Enter does what enter does on that row — the very act the row offers, run
 // through the same path (cqStartFlash), so attach, resume and "start again"
@@ -60,6 +63,9 @@ const (
 	// findInHistory is the history table's own rows: `/` with triage's
 	// history filter on.
 	findInHistory = "history"
+	// findInPanel is the product panel's history tab: that product's finished
+	// dispatchers, all of them, including the older ones the tab cuts.
+	findInPanel = "panel"
 )
 
 // findItem is one session the finder can open.
@@ -72,11 +78,13 @@ type findItem struct {
 	// name) and the repo it is in.
 	name, where string
 
-	// row is the dispatcher's table row, and own the session of your own; own
-	// is the zero value on a dispatcher.
+	// row is the dispatcher's table row, own the session of your own and hist
+	// the product panel's history row; only the one the item is is set.
 	row    fleetRow
 	isOwn  bool
 	own    ownSession
+	isHist bool
+	hist   historyItem
 	status string
 }
 
@@ -100,6 +108,15 @@ type findHit struct {
 // tie-break order.
 func (m model) findItems() []findItem {
 	var out []findItem
+	if m.findIn == findInPanel {
+		for _, h := range productPast[m.productFocusName()] {
+			out = append(out, findItem{
+				key: "h:" + h.id, name: h.feature, where: h.repo,
+				isHist: true, hist: h, status: h.ended + " · " + strings.TrimSuffix(h.at, " ago"),
+			})
+		}
+		return out
+	}
 	if m.findIn == findInHistory {
 		for _, r := range m.fleetPast() {
 			it := fleetFindItem(r)
@@ -304,6 +321,20 @@ func (m model) findOpenItem(it findItem) (model, tea.Cmd) {
 	if it.isOwn {
 		return m.attachSession(supervisor.Session{Name: it.own.name, Socket: it.own.socket}, it.own.env)
 	}
+	if it.isHist {
+		// What enter does on the panel's history tab: the cursor onto the row
+		// and the resume line up for it. A dispatcher older than the tab
+		// shows has no row to put the cursor on, and the line is all of what
+		// enter does there anyway — it carries its own target.
+		for i, h := range m.historyFlat() {
+			if h.id == it.hist.id {
+				m.historyCursor = i
+				break
+			}
+		}
+		m.resumeOpen, m.resumeText, m.resumeAt = true, "", historyTarget(it.hist)
+		return m, nil
+	}
 	r := it.row
 	// The act fires on the triage table, whose flash is what says it ran; from
 	// any other lens (the palette's `find`) the screen goes there first, as a
@@ -361,6 +392,13 @@ func (m model) findVerb(hits []findHit) string {
 	it := hits[m.findCursor(hits)].item
 	if it.isOwn {
 		return "jump in"
+	}
+	if it.isHist {
+		// The tab's own words for what its enter does (productHistoryBody).
+		if it.hist.session == "" {
+			return "dispatch it again"
+		}
+		return "resume"
 	}
 	for _, a := range it.row.acts {
 		if cqActKeyMatches(a.k, "enter") {
@@ -449,8 +487,12 @@ func (m model) findBox(boxW, maxRows int) []string {
 		glyph, glyphHex := "", cFaint
 		statusHex := cFaint
 		if !h.item.isOwn {
-			glyph = fleetGlyph(h.item.row.rank)
-			glyphHex = fleetRankColor(h.item.row.rank)
+			rank := h.item.row.rank
+			if h.item.isHist {
+				rank = fleetPastRank // a panel row is history's, and has no rank of its own
+			}
+			glyph = fleetGlyph(rank)
+			glyphHex = fleetRankColor(rank)
 			statusHex = glyphHex
 		}
 		lines = append(lines, side(row(cw, bg,

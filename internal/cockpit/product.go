@@ -753,6 +753,13 @@ func (m model) updateProduct(k string) (model, tea.Cmd) {
 		return m, nil
 	}
 
+	// The session finder over this product's history, the older dispatchers
+	// the tab cuts included (find.go). Only on the history tab: it is the one
+	// list here that is a product's past, and the one that outgrows the column.
+	if k == "/" && m.rightTab == "history" {
+		return m.findStart(findInPanel), nil
+	}
+
 	// tab switches
 	switch k {
 	case "O":

@@ -78,6 +78,7 @@ var (
 	teamVerdict     = map[string]string{}
 	shipped         = map[string][]shippedDay{}
 	productHistory  = map[string][]historyItem{}
+	productPast     = map[string][]historyItem{} // all of it; productHistory is the tab's share
 	historyOlder    = map[string]int{}
 	productVelocity = map[string][]velTile{}
 )

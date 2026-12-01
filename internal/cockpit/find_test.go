@@ -272,6 +272,82 @@ func TestFindOnHistorySearchesHistory(t *testing.T) {
 	}
 }
 
+// On the product panel's history tab `/` finds in that product's history: all
+// of it, the dispatchers older than the tab draws included, and none of
+// another product's. Enter is the tab's own — the resume line — with the
+// cursor put on the row where the tab has one.
+func TestFindOnThePanelsHistoryTab(t *testing.T) {
+	saved := captureVars()
+	defer restoreVars(saved)
+
+	// The collector's two lists (TestHistoryIsCappedAndSaysWhatItCut): the
+	// whole of each product's past, and the tab's share of it.
+	total := historyMax + 3
+	var acme []historyItem
+	for i := 0; i < total; i++ {
+		name := "feature " + itoa(i)
+		if i == total-1 {
+			name = "ancient import" // past the tab's cut
+		}
+		acme = append(acme, historyItem{id: "r" + itoa(i), feature: name, repo: "acme-hq",
+			at: itoa(i+1) + "h ago", ended: "stopped", session: "sess-" + itoa(i)})
+	}
+	beta := []historyItem{{id: "other", feature: "elsewhere", repo: "beta-svc", at: "1h ago", ended: "merged", session: "sess-other"}}
+	products = []product{{name: "beta"}, {name: "acme"}}
+	productPast = map[string][]historyItem{"acme": acme, "beta": beta}
+	productHistory = map[string][]historyItem{"acme": acme[:historyMax], "beta": beta}
+
+	m := newModel()
+	m.width, m.height = 160, 50
+	m.lens, m.rightTab, m.productCursor = "product", "overview", 1
+	if m = press(m, "/"); m.findOpen {
+		t.Fatal("/ opened the finder on the overview tab; it belongs to the history tab")
+	}
+	m = press(m, "H")
+	if !strings.Contains(ansi.Strip(m.View()), "/ find") {
+		t.Error("the history tab's footer should offer / find")
+	}
+	m = press(m, "/")
+	if !m.findOpen || m.findIn != findInPanel {
+		t.Fatalf("/ on the history tab should open the finder over it: open %v, in %q", m.findOpen, m.findIn)
+	}
+	if got := strings.Join(findNames(m), ","); got != "feature 0,feature 1,feature 2,feature 3,feature 4" {
+		t.Errorf("with nothing typed the bar lists %s, want the top of the tab", got)
+	}
+	view := ansi.Strip(m.View())
+	if !strings.Contains(view, "find in history") || !strings.Contains(view, "⏎ resume") {
+		t.Error("the bar should say it searches history, and the footer that enter resumes")
+	}
+	if _, _, of := m.findHits(); of != total {
+		t.Errorf("the finder searches %d, want all %d of this product's, the cut ones too", of, total)
+	}
+
+	m = findType(m, "elsewhere")
+	if hits, _, _ := m.findHits(); len(hits) != 0 {
+		t.Error("another product's dispatcher was found from this one's history")
+	}
+
+	// Older than the tab draws: no row for the cursor, and the line opens on it.
+	m = press(m, "ctrl+u")
+	m = findType(m, "ancient")
+	m = press(m, "enter")
+	if m.findOpen || !m.resumeOpen || m.resumeAt == nil || m.resumeAt.feature != "ancient import" {
+		t.Fatalf("enter should put the resume line up for the hit: find %v, resume %v %+v", m.findOpen, m.resumeOpen, m.resumeAt)
+	}
+	if m.lens != "product" || m.historyCursor != 0 {
+		t.Errorf("enter should stay on the panel with the cursor where it was: lens %q, cursor %d", m.lens, m.historyCursor)
+	}
+	m = press(m, "esc")
+
+	// On the tab: the cursor goes to it.
+	m = press(m, "/")
+	m = findType(m, "feature 12")
+	m = press(m, "enter")
+	if !m.resumeOpen || m.resumeAt.feature != "feature 12" || m.historyCursor != 12 {
+		t.Errorf("enter should open the line on the row under the cursor: %+v, cursor %d", m.resumeAt, m.historyCursor)
+	}
+}
+
 // Enter on a session of your own jumps in. There is no server for it in a
 // test, so the attach says so — which is the attach having been asked.
 func TestFindEnterOnYourOwnSessionJumpsIn(t *testing.T) {
