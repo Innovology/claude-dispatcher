@@ -271,6 +271,12 @@ func (m model) findOpenItem(it findItem) (model, tea.Cmd) {
 		return m.attachSession(supervisor.Session{Name: it.own.name, Socket: it.own.socket}, it.own.env)
 	}
 	r := it.row
+	// The act fires on the triage table, whose flash is what says it ran; from
+	// any other lens (the palette's `find`) the screen goes there first, as a
+	// digit would take it.
+	if m.lens != "floor" {
+		m = m.switchLens("floor")
+	}
 	// A form that only stands in for the table, or one opened and left as it
 	// opened, is not work in progress: it goes, so the table it covers — and
 	// the row about to flash on it — is what the human sees.

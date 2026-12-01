@@ -11,6 +11,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"claude-dispatcher/internal/config"
 	"claude-dispatcher/internal/keymap"
 )
 
@@ -313,6 +314,28 @@ func TestFindFollowsTheSearchRebind(t *testing.T) {
 	m = press(m, "esc")
 	if !strings.Contains(m.cqFooterHelp(), "ctrl+f find") {
 		t.Errorf("the triage footer should name the finder's key as bound: %q", m.cqFooterHelp())
+	}
+}
+
+// The palette opens the finder from any lens, and enter on a dispatcher there
+// takes the screen to triage, where its act runs.
+func TestFindFromThePaletteOnAnotherLens(t *testing.T) {
+	m := findModel(t)
+	m.cfg = &config.Config{Products: map[string][]string{}}
+	m = press(m, "2")
+	m = press(m, ":")
+	m = findType(m, "find")
+	m = press(m, "enter")
+	if !m.findOpen || m.lens != "products" {
+		t.Fatalf("the palette's find should open the bar over this lens: open %v, lens %q", m.findOpen, m.lens)
+	}
+	m = findType(m, "one")
+	m = press(m, "enter")
+	if m.lens != "floor" {
+		t.Errorf("lens = %q, want triage — where the act runs and shows", m.lens)
+	}
+	if m.cqFlash == "" {
+		t.Error("the row's act should have run")
 	}
 }
 

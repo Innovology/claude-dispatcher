@@ -252,6 +252,12 @@ func (m model) runCommand() (model, tea.Cmd) {
 		m.paletteOpen, m.paletteText = false, ""
 		return m, stewardStopCmd()
 	}
+	// The finder opens over whatever lens this is: `/` reaches it only from
+	// triage, because every other lens's `/` searches that lens.
+	if c.name == "find" {
+		m.paletteOpen, m.paletteText = false, ""
+		return m.findStart(), nil
+	}
 	direct := map[string]string{
 		"backlog": "backlog", "usage": "usage",
 		"decisions": "decisions", "velocity": "velocity",
