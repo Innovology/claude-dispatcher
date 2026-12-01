@@ -790,11 +790,12 @@ func (m model) cqFooterHelp() string {
 		}
 	}
 	parts = append(parts, m.manyFooter()...)
+	find := m.keyHint("search.open", "find")
 	if m.fleetFilter() == fleetHistory {
 		// No f, no d, no undo: none of them act on a finished dispatcher, and the
 		// footer only names keys that work right now.
-		return strings.Join(append(parts, "j/k move", "h back to the fleet", "? keys"), " · ")
+		return strings.Join(append(parts, "j/k move", find, "h back to the fleet", "? keys"), " · ")
 	}
-	parts = append(parts, "j/k move", "f filter", "h history", "d dispatch", "t stewards", "ctrl+z undo", "? keys")
+	parts = append(parts, "j/k move", find, "f filter", "h history", "d dispatch", "t stewards", "ctrl+z undo", "? keys")
 	return strings.Join(parts, " · ")
 }

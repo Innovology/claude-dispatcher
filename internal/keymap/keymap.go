@@ -164,6 +164,10 @@ var Defaults = []Binding{
 	{Action: "settings.edit", Scope: Settings, Key: "e", Help: "in settings: open config.toml in your editor, for everything settings does not show", Section: "anywhere"},
 
 	// ---- search -------------------------------------------------------------
+	// On triage the same key opens the session finder: one id, because `/` is
+	// "search" to the person pressing it on every lens, so one rebind moves it
+	// everywhere.
+	{Action: "search.open", Scope: Fleet, Key: "/", Help: "on triage: find a session by name, finished or your own · ⏎ opens it", Section: "search"},
 	{Action: "search.open", Scope: Products, Key: "/", Help: "search · fzf matching, live, in place", Section: "search"},
 	{Action: "search.open", Scope: Editor, Key: "/"},
 	{Action: "search.open", Scope: List, Key: "/", Help: "search · decisions by number, title or what they say · the backlog by #number, title or body", Section: "the other lenses"},

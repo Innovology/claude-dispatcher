@@ -247,6 +247,12 @@ func (m model) runCommand() (model, tea.Cmd) {
 		m.paletteOpen, m.paletteText = false, ""
 		return m.startTidy()
 	}
+	// The finder opens over whatever lens this is: `/` reaches it only from
+	// triage, because every other lens's `/` searches that lens.
+	if c.name == "find" {
+		m.paletteOpen, m.paletteText = false, ""
+		return m.findStart(), nil
+	}
 	direct := map[string]string{
 		"backlog": "backlog", "usage": "usage",
 		"decisions": "decisions", "velocity": "velocity",
@@ -274,6 +280,25 @@ func (m model) runCommand() (model, tea.Cmd) {
 	return m, nil
 }
 
+// switchLens moves to another lens the way a digit does.
+//
+// Leaving the lens leaves its modes: coming back to a half-filled dispatch
+// form, or to the products lens still holding an assignment editor the human
+// walked away from, is a state they did not ask for. dxReset closes the form
+// and clears all four fields.
+func (m model) switchLens(lens string) model {
+	m.lens = lens
+	m.notice = ""
+	m = m.dxReset()
+	m.clOpen, m.clNaming, m.clNewName = false, false, ""
+	m.clKeying, m.clKeyFor, m.clKeyText = false, "", ""
+	m.clMarked = map[string]bool{}
+	m.clExpanded, m.clFoldRow = map[string]bool{}, ""
+	m = m.decSearchClear()
+	m = m.blSearchClear()
+	return m
+}
+
 // handleKey is the global router. It resolves overlays and mode-switch keys,
 // then delegates to the active lens's updater.
 func (m model) handleKey(k string) (tea.Model, tea.Cmd) {
@@ -299,6 +324,12 @@ func (m model) handleKey(k string) (tea.Model, tea.Cmd) {
 	// A `/` query is the same: it was left out, so `q` quit mid-query.
 	if m.clNaming || m.clKeying || m.clSockOpen || m.searchOpen {
 		mm, cmd := m.updateProducts(k)
+		return mm, cmd
+	}
+	// The session finder is a query too, and it sits over the triage table,
+	// whose letters kill and ship: nothing typed into it may reach them.
+	if m.findOpen {
+		mm, cmd := m.updateFind(k)
 		return mm, cmd
 	}
 	// A decisions query is text entry for the same reason: "q" and "0004" are
@@ -461,20 +492,7 @@ func (m model) handleKey(k string) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	}
 	if isLensDigit(k) {
-		m.lens = lensOrder[k[0]-'1']
-		m.notice = ""
-		// Leaving the lens leaves its modes: coming back to a half-filled
-		// dispatch form, or to the products lens still holding an assignment
-		// editor the human walked away from, is a state they did not ask for.
-		// dxReset closes the form and clears all four fields.
-		m = m.dxReset()
-		m.clOpen, m.clNaming, m.clNewName = false, false, ""
-		m.clKeying, m.clKeyFor, m.clKeyText = false, "", ""
-		m.clMarked = map[string]bool{}
-		m.clExpanded, m.clFoldRow = map[string]bool{}, ""
-		m = m.decSearchClear()
-		m = m.blSearchClear()
-		return m, nil
+		return m.switchLens(lensOrder[k[0]-'1']), nil
 	}
 
 	var (

@@ -249,7 +249,7 @@ claude-dispatcher init     # first run: writes config, scans for repos, installs
 claude-dispatcher            # open the cockpit
 ```
 
-Press `1`–`6` to move between lenses. On triage, `j`/`k` move down the fleet, act on the selected row or `s` to skip it; `f` filters, `h` shows what has already finished, `d` opens the prompt. Elsewhere `j`/`k` move and `enter` opens. `:` is the command palette, `?` lists every key, and `,` opens settings.
+Press `1`–`6` to move between lenses. On triage, `j`/`k` move down the fleet, act on the selected row or `s` to skip it; `f` filters, `h` shows what has already finished, `/` finds any session by name, `d` opens the prompt. Elsewhere `j`/`k` move and `enter` opens. `:` is the command palette, `?` lists every key, and `,` opens settings.
 
 ## Settings
 
@@ -359,6 +359,7 @@ Anything unmapped is grouped under `unassigned`, which is what a fresh install s
 | `y` · `x` · `s` | ship (squash-merge) · kill — dismiss, on a finished row; release, on an adopted one · skip to the back |
 | `o` | open the selected dispatcher's pull request |
 | `l` | on a dispatcher whose session would not start: everything the failed start printed, in your editor, at the error |
+| `/` | on triage: find a session by name — a bar in the middle of the screen, the five best matches opening under it from every dispatcher, finished ones and your own sessions; `↑`/`↓` choose, `enter` opens it (attach, or resume a finished one), `esc` closes · `: find` opens it from any lens |
 | `/` · `n` · `ctrl+n` | search the list in front of you (fzf matching, lit in place) · next match · previous match |
 | `O` `R` `T` `S` `H` `Y` | in a product's panel: overview · review · team · shipped · history · your own sessions |
 | `space` · `A` | in your sessions: mark one · adopt it (or every marked one) as a dispatcher; it keeps running |
@@ -373,7 +374,7 @@ Anything unmapped is grouped under `unassigned`, which is what a fresh install s
 | `U` | upgrade to the published build — runs behind the cockpit, then comes straight back on the new build |
 | `q` | quit |
 
-To rebind one, name its action in `[keys]` — `"products.new" = "N"`. A key already taken on the same screen (or one a global key holds), an id that is not an action, or `ctrl+c` is refused at startup by name.
+To rebind one, name its action in `[keys]` — `"products.new" = "N"`. `search.open` is `/` on every lens, the triage finder included, so one line moves all of it. A key already taken on the same screen (or one a global key holds), an id that is not an action, or `ctrl+c` is refused at startup by name.
 
 <details>
 <summary>Action ids</summary>
@@ -381,7 +382,7 @@ To rebind one, name its action in `[keys]` — `"products.new" = "N"`. A key alr
 | screen | ids |
 |---|---|
 | anywhere | `quit` `help` `palette` `settings` `dispatch.new` `upgrade` `undo` `redraw` (`quit.now`, ctrl+c, is fixed) |
-| triage | `fleet.down` `fleet.up` `fleet.first` `fleet.last` `fleet.filter` `fleet.attach` `fleet.reply` `fleet.account` `fleet.approve` `fleet.kill` `fleet.skip` `fleet.park` `fleet.dispatch` `fleet.steward` `fleet.history` `fleet.openpr` `fleet.output` `fleet.mark` `fleet.resume` `fleet.unmark` |
+| triage | `fleet.down` `fleet.up` `fleet.first` `fleet.last` `fleet.filter` `fleet.attach` `fleet.reply` `fleet.account` `fleet.approve` `fleet.kill` `fleet.skip` `fleet.park` `fleet.dispatch` `fleet.steward` `fleet.history` `fleet.openpr` `fleet.output` `fleet.mark` `fleet.resume` `fleet.unmark` `search.open` |
 | products | `products.down` `products.up` `products.open` `products.assign` `products.new` `search.open` |
 | assignment editor | `editor.down` `editor.up` `editor.close` `editor.pane` `editor.mark` `editor.move` `editor.linear` `editor.unassign` `editor.reset` `editor.where` `editor.server` |
 | an unfolded row | `fold.down` `fold.up` `fold.pick` `fold.leave` |

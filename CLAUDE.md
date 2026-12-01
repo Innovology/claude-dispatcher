@@ -873,6 +873,36 @@
   dispatch form do: a confirm can land on its own (`:tidy` reads its plan in
   the background) and took the "y" typed into a query. Full record:
   `docs/adr/0032-a-backlog-is-read-by-product-and-found-by-number.md`.
+- **A session is found by its name.** Triage is ranked by what needs you,
+  which is how the fleet is worked and not how one dispatcher is reached: it
+  sits wherever its status put it, or behind `h`, or on the `Y` tab because
+  you started it yourself. Asked for as an fzf search bar "akin to noice nvim",
+  centred, opening downwards to the five best sessions, arrows to choose and
+  enter to open. **`/` on triage is that finder**, and it is `search.open`
+  bound in the fleet scope rather than an action of its own: `/` is search on
+  every lens, so one `[keys]` line moves all of it. It also opens from history
+  and from the form that stands in for an empty fleet (history and your own
+  sessions are what is left to find there), never from a form opened with `d`,
+  where `/` is a character; `: find` opens it from any other lens. **It
+  searches every session the cockpit can open** — the live table in its own
+  order, history newest first, then your own sessions — matched as "name
+  repo" with the hits lit in both halves; that order is the tie-break, so a
+  live dispatcher beats a finished one of the same name, and with nothing
+  typed the bar shows the top of the table. A placeholder with no record is
+  left out. **It is drawn over the lens, not instead of it** (`findOverlay`,
+  composited line by line, either side's colours kept, a straddling wide
+  character turned into a space): every other overlay replaces the body, and
+  this one is a question asked of the table. The bar is placed for the list
+  it could grow to, so the line being typed on never moves. **It owns the
+  keyboard** — every letter is the query's, the motion keys are fzf's and the
+  arrows, none of them the keymap's — and the selection is held by the
+  session's key through a reload. **Enter runs the row's own ⏎ act**
+  (`cqStartFlash`: attach, resume, start again), after filtering the table to
+  where the row is and putting the cursor on it, so coming back lands where
+  you went in; a session of your own is jumped into. Enter with no match keeps
+  the query; esc forgets it. `?` lists it under "search": the sheet does not
+  scroll and the fleet's column was full. Full record:
+  `docs/adr/0041-a-session-is-found-by-its-name.md`.
 - **A key sheet that can lie is worse than none, and `/` is fzf itself.**
   Every key was a literal in a switch with `?` hand-written beside it — merely
   duplicated while keys are fixed, and the central problem the moment they are
@@ -1624,7 +1654,8 @@
   the key that adopts one. `swap.go` is `a`, the account picker (ADR 0027).
   `resumemany.go` is `space` and `R` on triage: marking finished rows and
   resuming them all at once, nothing attached (ADR 0036).
-  `search.go` is `/`; `editconfig.go` opens
+  `search.go` is `/`, and `find.go` is `/` on triage, the session finder drawn
+  over the table (ADR 0041); `editconfig.go` opens
   `config.toml` in the human's editor (`e` in settings, `:config`), and
   `dxeditor.go` the dispatch form's WHAT or DONE WHEN (ctrl+g); `dxcaret.go`
   is the caret in the form's one-line fields (ADR 0030).

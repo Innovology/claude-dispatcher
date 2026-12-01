@@ -175,6 +175,7 @@ var commands = []command{
 	{name: "stewards", hint: "each product's steward · jump in, reopen an older one, or start a new one (t on triage)"},
 	{name: "reply", hint: "answer the selected dispatcher without attaching"},
 	{name: "attach", hint: "tmux attach at full fidelity · ctrl+\\ to come back"},
+	{name: "find", hint: "find a session by name and open it, from any lens"},
 	{name: "merge", hint: "gh pr merge --squash --auto on the selected feature"},
 	{name: "pipelines", hint: "runs across github actions + azure pipelines"},
 	{name: "ship", hint: "mark shipped manually — done means live"},

@@ -267,7 +267,9 @@ func isLensDigit(k string) bool { return len(k) == 1 && k[0] >= '1' && k[0] <= '
 // updateFloorQueue is the triage lens's whole key surface. handled is false only
 // for the keys allowed to leave this screen (the lens digits, ':', ctrl+z, '?',
 // 'q'), which handleKey then routes as usual; nothing else escapes, because the
-// v2 list keys (/, F, D, tab, r, t, M, p) went with the list.
+// v2 list keys (F, D, tab, M) went with the list. Some came back with a
+// meaning of their own: space marks a finished row, r replies, t is the
+// stewards, p parks, and / is the session finder.
 func (m model) updateFloorQueue(k string) (model, tea.Cmd, bool) {
 	// A flash is a promise that something happened. Nothing gets through it —
 	// including undo, which would otherwise race the cqUndo the flash is about
@@ -312,7 +314,11 @@ func (m model) updateFloorQueue(k string) (model, tea.Cmd, bool) {
 		// without a trace. The digits and `:` still leave an untouched form of
 		// either kind; a repo whose name starts with one is a filter typed
 		// from its second character.
-		navKey := isLensDigit(k) || k == ":" || (!m.cqDispatch && (k == "d" || k == "h"))
+		// The finder's key is in the same set, for the same reason: with nothing
+		// in flight, history and your own sessions are exactly what is left to
+		// find, and a slash is not how a repo name starts.
+		navKey := isLensDigit(k) || k == ":" ||
+			(!m.cqDispatch && (k == "d" || k == "h" || m.keys.Resolve(keymap.Fleet, k) == "/"))
 		if !m.dxAtRest() || !navKey {
 			mm, cmd := m.dxKey(k)
 			return mm, cmd, true
@@ -335,6 +341,10 @@ func (m model) updateFloorQueue(k string) (model, tea.Cmd, bool) {
 		return m.fleetTo(len(m.fleetRows()) - 1), nil, true
 	case "f":
 		return m.fleetSetFilter(fleetNextFilter(m.fleetFilter())), nil, true
+	case "/":
+		// The session finder (find.go). It opens on history as well as on the
+		// live table: what it searches is every session, not the rows on show.
+		return m.findStart(), nil, true
 	case "h":
 		// A toggle, not a step in the cycle: history is where you go to fetch one
 		// thing back, and the way out of it is the key that got you in. It closes
