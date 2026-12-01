@@ -37,6 +37,10 @@ func (m model) View() string {
 		body = m.lensBody(m.width, bodyH)
 	}
 	body = padBlockTo(body, bodyH)
+	// The finder floats over the lens rather than replacing it (find.go).
+	if m.findOpen {
+		body = m.findOverlay(body, m.width, bodyH)
+	}
 
 	parts := []string{header, body}
 	if bars != "" {
@@ -182,6 +186,10 @@ func noticeLine(s string) string {
 }
 
 func (m model) footerHelp() string {
+	// The finder has the keyboard over any lens it is opened on.
+	if m.findOpen {
+		return m.findFooter()
+	}
 	// The triage lens's keys change with its mode, so it writes its own.
 	if m.lens == "floor" {
 		return m.cqFooterHelp()
@@ -244,6 +252,9 @@ func (m model) footerFromKeys(lens string) (string, bool) {
 			m.keyHint("panel.team", "team"), m.keyHint("panel.shipped", "shipped"),
 			m.keyHint("panel.history", "history"), m.keyHint("panel.sessions", "your sessions"),
 			"esc close", "1 triage"}
+		if m.rightTab == "history" {
+			parts = append([]string{m.keyHint("search.open", "find")}, parts...)
+		}
 	case "backlog":
 		// What to do with a ticket. The keys that change what the table shows
 		// are on the table pane's own line (blPaneHelp).

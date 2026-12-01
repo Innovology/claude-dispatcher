@@ -72,6 +72,7 @@ type snapshot struct {
 	teamVerdict     map[string]string
 	shipped         map[string][]shippedDay
 	productHistory  map[string][]historyItem
+	productPast     map[string][]historyItem
 	historyOlder    map[string]int
 	productVelocity map[string][]velTile
 	// ownSessions are the sessions on this machine that no record claims —
@@ -566,6 +567,9 @@ func applySnapshot(s snapshot) {
 	}
 	if s.productHistory != nil {
 		productHistory = s.productHistory
+	}
+	if s.productPast != nil {
+		productPast = s.productPast
 	}
 	if s.historyOlder != nil {
 		historyOlder = s.historyOlder
