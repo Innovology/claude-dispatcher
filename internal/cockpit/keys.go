@@ -279,6 +279,25 @@ func (m model) runCommand() (model, tea.Cmd) {
 	return m, nil
 }
 
+// switchLens moves to another lens the way a digit does.
+//
+// Leaving the lens leaves its modes: coming back to a half-filled dispatch
+// form, or to the products lens still holding an assignment editor the human
+// walked away from, is a state they did not ask for. dxReset closes the form
+// and clears all four fields.
+func (m model) switchLens(lens string) model {
+	m.lens = lens
+	m.notice = ""
+	m = m.dxReset()
+	m.clOpen, m.clNaming, m.clNewName = false, false, ""
+	m.clKeying, m.clKeyFor, m.clKeyText = false, "", ""
+	m.clMarked = map[string]bool{}
+	m.clExpanded, m.clFoldRow = map[string]bool{}, ""
+	m = m.decSearchClear()
+	m = m.blSearchClear()
+	return m
+}
+
 // handleKey is the global router. It resolves overlays and mode-switch keys,
 // then delegates to the active lens's updater.
 func (m model) handleKey(k string) (tea.Model, tea.Cmd) {
@@ -458,20 +477,7 @@ func (m model) handleKey(k string) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	}
 	if isLensDigit(k) {
-		m.lens = lensOrder[k[0]-'1']
-		m.notice = ""
-		// Leaving the lens leaves its modes: coming back to a half-filled
-		// dispatch form, or to the products lens still holding an assignment
-		// editor the human walked away from, is a state they did not ask for.
-		// dxReset closes the form and clears all four fields.
-		m = m.dxReset()
-		m.clOpen, m.clNaming, m.clNewName = false, false, ""
-		m.clKeying, m.clKeyFor, m.clKeyText = false, "", ""
-		m.clMarked = map[string]bool{}
-		m.clExpanded, m.clFoldRow = map[string]bool{}, ""
-		m = m.decSearchClear()
-		m = m.blSearchClear()
-		return m, nil
+		return m.switchLens(lensOrder[k[0]-'1']), nil
 	}
 
 	var (
