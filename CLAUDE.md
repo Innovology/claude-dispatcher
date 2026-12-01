@@ -373,7 +373,18 @@
   into, where it starts), so the brief survives compaction and the transcript
   has a key of its own. It is trusted like the steward's folder, in its
   account (`TrustOwnDirFor`); the launch keeps a copy of the brief that Resume
-  restores. **It starts as a conversation and can turn into work** — "start a
+  restores. **Every directory it is given carries its repo's trust**
+  (`trustFrom`). This was reported as being asked "whether i should add the
+  root of the project to the trusted folders" at every launch: claude asks
+  about each `--add-dir` it has no trust for, and the answer lasts one session.
+  The project folder it was asked about was never trusted by working in the
+  repo, because Claude Code files that trust under `<project>/.bare` (measured
+  on 2.1.333) and the checkouts. So the launch copies the repo's trust, from
+  the checkout or that key (`repoTrustKeys`), onto the checkout, the project
+  folder and our `worktrees/<repo>`, and Resume carries it into the account it
+  runs under. The folder a clone's sibling worktrees sit in holds the human's
+  other repositories, so it gets nothing; claude asks there, and the record says
+  so. **It starts as a conversation and can turn into work** — "start a
   conversation about the project but then evolve into either a [dispatcher on a
   branch] or an orchestrator". The contract says the human's checkouts are read
   and never changed, and that work goes onto a branch first. Two verbs, run from
