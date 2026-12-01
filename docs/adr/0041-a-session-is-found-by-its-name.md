@@ -33,12 +33,28 @@ the way it does in the human's terminal.
 **`/` on triage opens a session finder.** It is `search.open` bound in the
 fleet scope, not an action of its own: `/` is "search" to the person pressing it
 on every lens, and `"search.open" = "ctrl+f"` in `[keys]` moves the finder with
-the rest. It opens from the history table too, and from the dispatch form that
-stands in for an empty fleet — with nothing in flight, history and your own
-sessions are exactly what is left to find, and a slash is not how a repo name
-starts. On a form the human opened with `d`, `/` is a character, as `d` and `h`
-are there. The palette's `find` opens it from any other lens, where `/` already
-searches that lens.
+the rest. It opens from the history table too (below), and from the dispatch
+form that stands in for an empty fleet — with nothing in flight, history and
+your own sessions are exactly what is left to find, and a slash is not how a
+repo name starts. On a form the human opened with `d`, `/` is a character, as
+`d` and `h` are there. The palette's `find` opens it from any other lens, where
+`/` already searches that lens.
+
+**On a history list it finds in that history.** There are two: triage's `h`
+table, and the product panel's `H` tab, one product's finished dispatchers.
+Opened from the first, the finder at first searched everything as it does from
+the live table, so with nothing typed its five hits were live dispatchers — not
+in history, and between the human and the finished one they had gone there to
+find. So the finder remembers where it was opened, and on a history list it is
+a search of that list alone: newest first, titled "find in history", each hit
+saying how it ended rather than that it is history. The panel's tab is where it
+matters most: the tab keeps a product's 40 newest finished dispatchers
+(`historyMax`) and counts the rest, so the older ones were on no screen at all.
+The finder there searches all of them — the collector keeps the whole list
+(`productPast`) beside the tab's share — and enter does what enter does on the
+tab: the cursor onto the row where the tab draws one, and the resume line for it
+either way. `search.open` is bound in the panel scope too, and only the history
+tab answers it.
 
 **It searches every session the cockpit can open**: the live table in its own
 order (most urgent first), then history (newest first), then the sessions of
@@ -91,3 +107,9 @@ jumped into, as enter on the `Y` tab does.
   well under a millisecond; nothing is cached, so nothing can go stale.
 - The lens-switch reset a digit did is now `switchLens`, shared with the
   finder's way back to triage.
+- A snapshot carries each product's whole past as well as the tab's 40. The
+  collector already built every row to count what it cut; keeping them is one
+  slice per product, and the tab still draws only its share, so the frame cost
+  `historyMax` exists to bound is unchanged.
+- From a history list the live table and your own sessions are not found; `h`
+  back to the fleet, or the palette's `find`, searches everything.

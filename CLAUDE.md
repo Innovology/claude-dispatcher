@@ -751,7 +751,13 @@
   where the row is and putting the cursor on it, so coming back lands where
   you went in; a session of your own is jumped into. Enter with no match keeps
   the query; esc forgets it. `?` lists it under "search": the sheet does not
-  scroll and the fleet's column was full. Full record:
+  scroll and the fleet's column was full. **On a history list it finds in
+  that history** — triage's `h` table, or the product panel's `H` tab — and
+  nothing else: searching everything there put five live dispatchers between
+  the human and the finished one they went to history for. On the tab it
+  searches the product's whole past (`productPast`), the dispatchers older
+  than the tab's 40 included, which no screen reached before, and enter is the
+  tab's own (cursor onto the row, the resume line). Full record:
   `docs/adr/0041-a-session-is-found-by-its-name.md`.
 - **A key sheet that can lie is worse than none, and `/` is fzf itself.**
   Every key was a literal in a switch with `?` hand-written beside it — merely
@@ -1390,8 +1396,9 @@
   `collect_sessions.go` is the one collector that reads the machine rather than
   the records: the sessions on it that no dispatch claims, and `adopt.go` is
   the key that adopts one. `swap.go` is `a`, the account picker (ADR 0027).
-  `search.go` is `/`, and `find.go` is `/` on triage, the session finder drawn
-  over the table (ADR 0041); `editconfig.go` opens
+  `search.go` is `/`, and `find.go` is `/` on triage and on the panel's
+  history tab, the session finder drawn over the lens (ADR 0041);
+  `editconfig.go` opens
   `config.toml` in the human's editor (`e` in settings, `:config`), and
   `dxeditor.go` the dispatch form's WHAT or DONE WHEN (ctrl+g); `dxcaret.go`
   is the caret in the form's one-line fields (ADR 0030).
