@@ -325,6 +325,12 @@ func (m model) handleKey(k string) (tea.Model, tea.Cmd) {
 		mm, cmd := m.updateProducts(k)
 		return mm, cmd
 	}
+	// The session finder is a query too, and it sits over the triage table,
+	// whose letters kill and ship: nothing typed into it may reach them.
+	if m.findOpen {
+		mm, cmd := m.updateFind(k)
+		return mm, cmd
+	}
 	// A decisions query is text entry for the same reason: "q" and "0004" are
 	// what someone searching decisions types.
 	if m.lens == "decisions" && m.decTyping {

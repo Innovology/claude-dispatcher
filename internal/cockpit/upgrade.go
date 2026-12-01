@@ -321,6 +321,7 @@ func (m model) inputPending() bool {
 		m.swapOpen ||
 		m.adoptOpenInput ||
 		m.paletteOpen ||
+		m.findOpen ||
 		m.clNaming || m.clKeying || m.clSockOpen ||
 		(m.cqFormOn() && !m.dxAtRest())
 }
