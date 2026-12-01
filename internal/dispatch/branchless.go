@@ -158,6 +158,63 @@ func worktreeHome(r repos.Repo) string {
 	return filepath.Join(state.WorktreesDir(), r.Name)
 }
 
+// trustFrom is where the Claude Code trust of dir, one of the directories the
+// session is given, comes from: the repo dir belongs to, when it holds that
+// repo and nothing else — the repo's checkout, or the folder its worktrees are
+// cut in where that folder is the repo's own (homeIsTheRepos). claude asks
+// "Adding a new directory … one you trust?" for every directory given with
+// --add-dir that it has no trust recorded for, and it asks again every time,
+// because an answer there "holds for this session"; the project folder of the
+// bare layout is never trusted by working in the repo, since Claude Code files
+// that trust under the common git dir and the checkout, and that folder is
+// neither. So a conversation over a product stopped on the dialog before its
+// first word, at every launch, for a repo the human had trusted all along.
+//
+// A folder that holds anything else — the directory a clone's sibling worktrees
+// sit in, which is wherever the human keeps their repositories — has no repo to
+// inherit from: trusting it would be vouching for everything else in it, and
+// that answer is still the human's.
+func (s Scope) trustFrom(dir string) []string {
+	for _, r := range s.Repos {
+		if (r.Path != "" && samePath(dir, r.Path)) || (homeIsTheRepos(r) && samePath(dir, worktreeHome(r))) {
+			return repoTrustKeys(r)
+		}
+	}
+	return nil
+}
+
+// homeIsTheRepos reports whether the folder r's worktrees are cut in holds r
+// and nothing else: this tool's own worktrees/<repo>, or a project folder, the
+// one holding the common git dir with every checkout beside it.
+func homeIsTheRepos(r repos.Repo) bool {
+	if r.WorktreeRoot == "" {
+		return r.Name != ""
+	}
+	return r.GitDir != "" && filepath.Base(r.GitDir) != ".git" && samePath(r.WorktreeRoot, filepath.Dir(r.GitDir))
+}
+
+// repoTrustKeys are where the human's trust in r may be recorded: its checkout,
+// which is where this tool has always read it (InheritTrustFor), and the key
+// Claude Code itself files a repository's trust under, which trusting any one
+// of its checkouts writes and every other checkout is then trusted by. That key
+// is the repository's root — a clone's own folder, and for the bare layout the
+// common git dir itself: measured on claude 2.1.333, `<project>/.bare` is the
+// entry the human's .claude.json holds for each such repo here.
+func repoTrustKeys(r repos.Repo) []string {
+	keys := []string{r.Path}
+	if r.GitDir == "" {
+		return keys
+	}
+	root := r.GitDir
+	if filepath.Base(root) == ".git" {
+		root = filepath.Dir(root)
+	}
+	if root != r.Path {
+		keys = append(keys, root)
+	}
+	return keys
+}
+
 // LaunchBranchless starts a session over s: no branch, no worktree, a folder of
 // its own under the state dir holding the brief (BranchlessBrief), and every
 // repo's checkout given with --add-dir. Everything Launch refuses, it refuses
@@ -225,8 +282,16 @@ func LaunchBranchless(s Scope, feature, prompt string, mode Mode, model Model, f
 	}
 	// A folder we made and wrote, which nobody else has to vouch for (see
 	// TrustOwnDir) — and in the account the session runs under, since trust is
-	// per config directory.
+	// per config directory. Every directory it is given carries the trust its
+	// repo already has (trustFrom), or claude stops on "Adding a new directory"
+	// before it reads a word; one with no repo to inherit from leaves the launch
+	// untrusted, which the record says.
 	trusted := trustOwnDir(acct.Env(), home)
+	for _, dir := range dirs {
+		if !inheritTrust(acct.Env(), dir, s.trustFrom(dir)...) {
+			trusted = false
+		}
+	}
 
 	mode, model = mode.Normalize(), model.Normalize()
 	prompt = strings.TrimRight(withFanOut(withContract(prompt, mode, BranchNone), fanOut), "\n")

@@ -207,6 +207,14 @@ func resume(d *state.Dispatch, prompt string) (ResumeMode, string, error) {
 		}
 		restoreBrief(d.ID, dir)
 		trustOwnDir(d.ConfigDir, dir)
+		// The directories it is given carry the trust the launch gave them
+		// (trustFrom), which is in the .claude.json of the account it went out
+		// on: one it now resumes under — `a` moved it — has it only if it is
+		// carried, and the human's own login is where it is carried from, as
+		// for every other trust.
+		for _, given := range d.AddDirs {
+			inheritTrust(d.ConfigDir, given, given)
+		}
 		if err := rebuildTaken(d); err != nil {
 			return "", "", err
 		}

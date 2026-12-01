@@ -267,8 +267,13 @@ func cqLeadOf(s *snapshot, rec *state.Dispatch, kind string) string {
 	if kind == "startup" {
 		// Named only when the launch recorded why: a worktree it could not
 		// mark trusted is a session on its trust prompt. Otherwise the silence
-		// is the whole of the evidence, and the lead says only that.
+		// is the whole of the evidence, and the lead says only that. A
+		// conversation has no worktree; what it could not mark trusted is a
+		// folder it was given, and claude asks about that one by adding it.
 		if rec.StatusReason == state.ReasonUntrustedLaunch {
+			if rec.Branchless {
+				return "Claude Code is asking whether to add a folder this conversation was given. Attach and answer it."
+			}
 			return "Claude Code is asking whether to trust this worktree. Attach and answer it."
 		}
 		return "Claude has said nothing since its session started — it is most likely on a startup prompt, such as trusting the folder. Attach to answer it."
