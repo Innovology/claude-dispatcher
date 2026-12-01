@@ -46,11 +46,27 @@ func claudeConfigPath() string {
 // under their own login is a repo they vouched for — what is still never done
 // is trusting a repo nobody vouched for under any login.
 func InheritTrustFor(configDir, repoPath, worktree string) bool {
+	if repoPath == "" {
+		return false
+	}
+	return inheritTrust(configDir, worktree, repoPath)
+}
+
+// inheritTrust is InheritTrustFor for a directory whose repo's trust may be
+// recorded in more than one place: dir is marked trusted when one of from
+// already is — in the account's own file, else under the human's own login —
+// and the first such entry is the one it copies. A dir already trusted is
+// trusted whatever from says, and with no from that is the only way it is. A repo has more than one
+// such place because Claude Code moved where it files a repository's trust
+// (see repoTrustKeys), and a human who trusted it from a newer claude, in any
+// one of its checkouts, left an answer under neither the checkout this tool
+// reads nor the one it gives.
+func inheritTrust(configDir, dir string, from ...string) bool {
 	path := claudeConfigPath()
 	if configDir != "" {
 		path = filepath.Join(configDir, ".claude.json")
 	}
-	if path == "" || repoPath == "" || worktree == "" {
+	if path == "" || dir == "" {
 		return false
 	}
 	cfg, projects, ok := readClaudeProjects(path)
@@ -58,16 +74,19 @@ func InheritTrustFor(configDir, repoPath, worktree string) bool {
 		return false
 	}
 
-	if trusted, _ := projects[worktree]["hasTrustDialogAccepted"].(bool); trusted {
+	if trusted, _ := projects[dir]["hasTrustDialogAccepted"].(bool); trusted {
 		return true // already inherited by an earlier dispatch of this feature
 	}
-	source := projects[repoPath]
-	if trusted, _ := source["hasTrustDialogAccepted"].(bool); !trusted && configDir != "" {
+	if len(from) == 0 {
+		return false
+	}
+	source := trustedEntry(projects, from)
+	if source == nil && configDir != "" {
 		if _, own, ok := readClaudeProjects(claudeConfigPath()); ok {
-			source = own[repoPath]
+			source = trustedEntry(own, from)
 		}
 	}
-	if trusted, _ := source["hasTrustDialogAccepted"].(bool); !trusted {
+	if source == nil {
 		return false // the repo itself is not trusted — do not invent it
 	}
 
@@ -79,7 +98,7 @@ func InheritTrustFor(configDir, repoPath, worktree string) bool {
 	for k, v := range source {
 		entry[k] = v
 	}
-	for k, v := range projects[worktree] {
+	for k, v := range projects[dir] {
 		entry[k] = v // anything already recorded for the worktree wins
 	}
 	entry["hasTrustDialogAccepted"] = true
@@ -87,7 +106,7 @@ func InheritTrustFor(configDir, repoPath, worktree string) bool {
 	// what made Claude Code fall back to asking.
 	delete(entry, "hasCompletedProjectOnboarding")
 	entry["projectOnboardingSeenCount"] = 0
-	projects[worktree] = entry
+	projects[dir] = entry
 
 	encoded, err := json.Marshal(projects)
 	if err != nil {
@@ -99,6 +118,17 @@ func InheritTrustFor(configDir, repoPath, worktree string) bool {
 		return false
 	}
 	return writeAtomic(path, out) == nil
+}
+
+// trustedEntry is the project entry of the first of from that projects records
+// as trusted, or nil when none is.
+func trustedEntry(projects map[string]map[string]any, from []string) map[string]any {
+	for _, f := range from {
+		if trusted, _ := projects[f]["hasTrustDialogAccepted"].(bool); trusted && f != "" {
+			return projects[f]
+		}
+	}
+	return nil
 }
 
 // TrustOwnDir marks a directory the dispatcher itself created as trusted, so a
