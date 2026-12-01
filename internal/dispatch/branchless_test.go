@@ -366,3 +366,130 @@ func TestResumingABranchlessDispatcherPutsItsBriefBack(t *testing.T) {
 		t.Errorf("resumed in %q with brief %q (%v), want the brief it was launched with", got.dir, brief, err)
 	}
 }
+
+// projectRepo is a repo in the bare layout — `<project>/.bare`, its checkout
+// `<project>/main` beside it — which is where its worktrees are cut, so the
+// project folder is what a conversation over it is given.
+func projectRepo(t *testing.T, name, product string) (repos.Repo, string) {
+	t.Helper()
+	project := filepath.Join(t.TempDir(), name)
+	for _, d := range []string{".bare", "main"} {
+		if err := os.MkdirAll(filepath.Join(project, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return repos.Repo{
+		Name: name, Path: filepath.Join(project, "main"), Product: product,
+		GitDir: filepath.Join(project, ".bare"), WorktreeRoot: project,
+	}, project
+}
+
+// Reported as "every time i start a branchless session … i am asked whether i
+// should add the root of the project to the trusted folders": claude asks
+// about every directory given with --add-dir that it has no trust recorded
+// for, and asks again each session. A project folder holds its repo and
+// nothing else, so it carries the trust the repo already has — wherever that
+// is recorded: the checkout, or the common dir Claude Code itself files a
+// repository's trust under — and so does this tool's own worktrees/<repo>.
+func TestTheFoldersAConversationIsGivenCarryTheirReposTrust(t *testing.T) {
+	t.Setenv("CLAUDE_DISPATCHER_STATE", t.TempDir())
+	stubStart(t)
+	app, project := projectRepo(t, "player-app", "pp")
+	plain := repos.Repo{Name: "design-system", Path: t.TempDir(), Product: "pp"}
+	plain.GitDir = filepath.Join(plain.Path, ".git")
+	home := writeClaudeConfig(t, map[string]any{
+		app.GitDir: map[string]any{"hasTrustDialogAccepted": true, "allowedTools": []any{"Bash(npm:*)"}},
+		plain.Path: map[string]any{"hasTrustDialogAccepted": true},
+	})
+
+	s, _ := ScopeOf([]repos.Repo{app, plain}, "", "player-app")
+	d, err := LaunchBranchless(s, "submit build", "configure the button", ModeAuto, DefaultModel, false, ownAccount)
+	if err != nil {
+		t.Fatalf("LaunchBranchless: %v", err)
+	}
+	wt := filepath.Join(state.WorktreesDir(), "design-system")
+	if want := []string{project, plain.Path, wt}; strings.Join(d.AddDirs, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("add dirs = %v, want %v", d.AddDirs, want)
+	}
+	got := readProjects(t, home)
+	for _, dir := range d.AddDirs {
+		if trusted, _ := got[dir]["hasTrustDialogAccepted"].(bool); !trusted {
+			t.Errorf("%s was given untrusted, so claude asks about it before it starts", dir)
+		}
+	}
+	if got[project]["allowedTools"] == nil {
+		t.Errorf("the project folder's entry is not the repo's: %v", got[project])
+	}
+	if d.StatusReason != "" {
+		t.Errorf("reason = %q, but nothing it was given is untrusted", d.StatusReason)
+	}
+}
+
+// Inherited, never invented. The folder a clone's sibling worktrees sit in is
+// wherever the human keeps their repositories, and the repo's trust says
+// nothing about the rest of it; a repo nobody trusted confers nothing either.
+// Either way claude will ask, and the record says so.
+func TestAFolderHoldingMoreThanItsRepoIsNotTrustedOnItsWord(t *testing.T) {
+	t.Setenv("CLAUDE_DISPATCHER_STATE", t.TempDir())
+	stubStart(t)
+	src := t.TempDir()
+	clone := repos.Repo{
+		Name: "playerpulse", Path: filepath.Join(src, "playerpulse"), Product: "pp",
+		GitDir: filepath.Join(src, "playerpulse", ".git"), WorktreeRoot: src, WorktreePrefix: "playerpulse-",
+	}
+	if err := os.MkdirAll(clone.GitDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	app, project := projectRepo(t, "player-app", "pp")
+	home := writeClaudeConfig(t, map[string]any{
+		clone.Path: map[string]any{"hasTrustDialogAccepted": true},
+	})
+
+	s, _ := ScopeOf([]repos.Repo{clone, app}, "pp", "")
+	d, err := LaunchBranchless(s, "sitrep", "where are we?", ModeAuto, DefaultModel, false, ownAccount)
+	if err != nil {
+		t.Fatalf("LaunchBranchless: %v", err)
+	}
+	got := readProjects(t, home)
+	for _, dir := range []string{src, project} {
+		if _, ok := got[dir]; ok {
+			t.Errorf("%s was written trusted on the word of a repo that does not vouch for it: %v", dir, got[dir])
+		}
+	}
+	if d.StatusReason != state.ReasonUntrustedLaunch {
+		t.Errorf("reason = %q, want it to say claude will ask first", d.StatusReason)
+	}
+}
+
+// Trust is per account, and `a` moves a conversation to another one: resumed
+// there, the folders it is given carry the trust the human's own login has for
+// them, and a folder nobody trusted stays that way.
+func TestResumingAConversationOnAnotherAccountCarriesItsFoldersTrust(t *testing.T) {
+	t.Setenv("CLAUDE_DISPATCHER_STATE", t.TempDir())
+	stubStart(t)
+	writeClaudeConfig(t, map[string]any{
+		"/src/app": map[string]any{"hasTrustDialogAccepted": true},
+	})
+	acct := t.TempDir()
+	if err := os.WriteFile(filepath.Join(acct, ".claude.json"), []byte(`{"hasCompletedOnboarding":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := &state.Dispatch{
+		ID: state.NewID(), Feature: "sitrep", Slug: "sitrep", Product: "pp", Branchless: true,
+		WorktreePath: filepath.Join(state.BranchlessDir(), "sitrep"), AddDirs: []string{"/src/app", "/src/nobody"},
+		SessionID: "sess-1", ConfigDir: acct, Mode: string(ModeAuto), TmuxSession: "disp-sitrep", Status: state.StatusExited,
+	}
+	if err := state.Save(d); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Resume(d, ""); err != nil {
+		t.Fatalf("Resume: %v", err)
+	}
+	got := readProjects(t, acct)
+	if trusted, _ := got["/src/app"]["hasTrustDialogAccepted"].(bool); !trusted {
+		t.Errorf("the account was not given the folder's trust: %v", got)
+	}
+	if _, ok := got["/src/nobody"]; ok {
+		t.Errorf("a folder nobody trusted was trusted for the account: %v", got["/src/nobody"])
+	}
+}
