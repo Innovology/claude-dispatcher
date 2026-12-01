@@ -174,6 +174,7 @@ func collectProducts(ctx *collectCtx, s *snapshot) {
 	s.productStats = map[string]productStat{}
 	s.shipped = map[string][]shippedDay{}
 	s.productHistory = map[string][]historyItem{}
+	s.productPast = map[string][]historyItem{}
 	s.historyOlder = map[string]int{}
 	s.productVelocity = map[string][]velTile{}
 	s.team = map[string][]teamRow{}
@@ -437,14 +438,16 @@ func collectProducts(ctx *collectCtx, s *snapshot) {
 		// long as the product's whole past — a portfolio a year old would rebuild
 		// hundreds of rows on every frame to show a dozen. What is dropped is
 		// counted, so the tab can say so instead of stopping without comment.
-		items := make([]historyItem, 0, mini(len(hist), historyMax))
+		// The whole of it is kept beside the tab's share for the finder (`/` on
+		// the tab, find.go), which draws five hits however long the past is and
+		// is for exactly the dispatcher the tab has cut.
+		all := make([]historyItem, 0, len(hist))
 		for _, h := range hist {
-			if len(items) == historyMax {
-				break
-			}
-			items = append(items, h.it)
+			all = append(all, h.it)
 		}
+		items := all[:mini(len(all), historyMax)]
 		s.productHistory[p] = items
+		s.productPast[p] = all
 		s.historyOlder[p] = len(hist) - len(items)
 
 		// ---- velocity tiles ------------------------------------------------

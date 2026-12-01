@@ -340,7 +340,7 @@ Anything unmapped is grouped under `unassigned`, which is what a fresh install s
 - **A dispatcher can hand its work on.** What one dispatcher builds is often something another repo in the same product has to consume, like an endpoint in the api that the app then calls. A dispatch in a repo with others in its product is told this when it launches. From inside its session, `claude-dispatcher handoff --repo app --title "show orders" "<what it should do>"` starts that work as a dispatch in the other repo, on the same subscription, mode and model. The new dispatch is told where the work it builds on lives, and the dispatcher that handed off is finished. Both show on the triage table. The new dispatcher is running, and its detail says where its work came from. The one that handed off is held under **finished** as *handed off* until you dismiss it. It ends *exited*, not *done*: its own pull request still has to merge before it counts as shipped, and the tracker still watches for that. A handoff goes only to another repo of the same product.
 - Commits are attributed to dispatchers by **provenance** — each dispatch records the SHAs its feature branch produced (base tip at launch → branch tip). No trailers in your git history.
 - The **hand-coding equivalent** comes off that same provenance diff, read once per load and shared by every screen that shows it, so triage, history and velocity can never quote different hours for one branch. A branch whose diff cannot be read (no base SHA, or a branch since deleted by hand) is left out of the totals rather than counted as zero, and velocity says how many of its live features it could actually price.
-- **Nothing disappears:** a session that ends — shipped, killed or simply exited — holds its row on the triage table until you dismiss it, and then moves to history rather than off the screen. `h` on triage and the product panel's `H` tab both list them, and `enter` resumes one: its worktree is put back if it was reclaimed and `claude --resume` picks the same conversation up where it stopped.
+- **Nothing disappears:** a session that ends — shipped, killed or simply exited — holds its row on the triage table until you dismiss it, and then moves to history rather than off the screen. `h` on triage and the product panel's `H` tab both list them, `/` on either finds one by name, and `enter` resumes one: its worktree is put back if it was reclaimed and `claude --resume` picks the same conversation up where it stopped.
 - **Done means live:** when a PR merges, the tracker watches the repo's deploy workflow (auto-detected by name, or set in `[deploy_workflows]`) and flips the feature to done on a green run. Repos with no deploy workflow count merge as live.
 - The layout is **responsive**: wide terminals tile into three panes, narrower ones collapse to essentials.
 - **It opens on a boot screen.** The first load reads every dispatch record, asks tmux which sessions are still running, scans your roots and talks to the forge — seconds of work on a real portfolio. The opening screen shows each stage ticking off with what it found and how long it took, so the wait is legible instead of blank. Any key skips straight to the cockpit; the load carries on behind it.
@@ -359,7 +359,7 @@ Anything unmapped is grouped under `unassigned`, which is what a fresh install s
 | `y` · `x` · `s` | ship (squash-merge) · kill — dismiss, on a finished row; release, on an adopted one · skip to the back |
 | `o` | open the selected dispatcher's pull request |
 | `l` | on a dispatcher whose session would not start: everything the failed start printed, in your editor, at the error |
-| `/` | on triage: find a session by name — a bar in the middle of the screen, the five best matches opening under it from every dispatcher, finished ones and your own sessions; `↑`/`↓` choose, `enter` opens it (attach, or resume a finished one), `esc` closes · `: find` opens it from any lens |
+| `/` | on triage: find a session by name — a bar in the middle of the screen, the five best matches opening under it from every dispatcher, finished ones and your own sessions; `↑`/`↓` choose, `enter` opens it (attach, or resume a finished one), `esc` closes · on history (`h`, or the product panel's `H` tab) it finds in that history, the dispatchers older than the tab shows included · `: find` opens it from any lens |
 | `/` · `n` · `ctrl+n` | search the list in front of you (fzf matching, lit in place) · next match · previous match |
 | `O` `R` `T` `S` `H` `Y` | in a product's panel: overview · review · team · shipped · history · your own sessions |
 | `space` · `A` | in your sessions: mark one · adopt it (or every marked one) as a dispatcher; it keeps running |
@@ -374,7 +374,7 @@ Anything unmapped is grouped under `unassigned`, which is what a fresh install s
 | `U` | upgrade to the published build — runs behind the cockpit, then comes straight back on the new build |
 | `q` | quit |
 
-To rebind one, name its action in `[keys]` — `"products.new" = "N"`. `search.open` is `/` on every lens, the triage finder included, so one line moves all of it. A key already taken on the same screen (or one a global key holds), an id that is not an action, or `ctrl+c` is refused at startup by name.
+To rebind one, name its action in `[keys]` — `"products.new" = "N"`. `search.open` is `/` on every lens, the finder on triage and the history tabs included, so one line moves all of it. A key already taken on the same screen (or one a global key holds), an id that is not an action, or `ctrl+c` is refused at startup by name.
 
 <details>
 <summary>Action ids</summary>
@@ -386,7 +386,7 @@ To rebind one, name its action in `[keys]` — `"products.new" = "N"`. `search.o
 | products | `products.down` `products.up` `products.open` `products.assign` `products.new` `search.open` |
 | assignment editor | `editor.down` `editor.up` `editor.close` `editor.pane` `editor.mark` `editor.move` `editor.linear` `editor.unassign` `editor.reset` `editor.where` `editor.server` |
 | an unfolded row | `fold.down` `fold.up` `fold.pick` `fold.leave` |
-| product panel | `panel.overview` `panel.review` `panel.team` `panel.shipped` `panel.history` `panel.sessions` `sessions.mark` `sessions.adopt` |
+| product panel | `panel.overview` `panel.review` `panel.team` `panel.shipped` `panel.history` `panel.sessions` `sessions.mark` `sessions.adopt` `search.open` |
 | settings | `settings.edit` |
 | search | `search.next` `search.prev` `search.clear` |
 | backlog · decisions | `list.down` `list.up` `list.open` `list.pick` `list.dispatch` `search.open` |

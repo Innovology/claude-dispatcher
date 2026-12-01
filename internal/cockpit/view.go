@@ -252,6 +252,9 @@ func (m model) footerFromKeys(lens string) (string, bool) {
 			m.keyHint("panel.team", "team"), m.keyHint("panel.shipped", "shipped"),
 			m.keyHint("panel.history", "history"), m.keyHint("panel.sessions", "your sessions"),
 			"esc close", "1 triage"}
+		if m.rightTab == "history" {
+			parts = append([]string{m.keyHint("search.open", "find")}, parts...)
+		}
 	case "backlog":
 		// What to do with a ticket. The keys that change what the table shows
 		// are on the table pane's own line (blPaneHelp).

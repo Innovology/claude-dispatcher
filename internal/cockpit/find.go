@@ -23,6 +23,15 @@ package cockpit
 // feature was asked for in. It is drawn over the table rather than instead of
 // it: the table is the context, and the bar is a question asked of it.
 //
+// Opened on a history list it is a search of history, and nothing else: the
+// finished dispatchers, newest first, so with nothing typed the bar is the top
+// of the list it was opened over. Listing the live table first there put five
+// dispatchers that were not in history between the human and the one they had
+// gone to history to find. On triage's history table that is every finished
+// dispatcher; on the product panel's history tab it is that product's, all of
+// them, the older ones the tab cuts at historyMax included, and enter does
+// what enter does on the tab: the resume line.
+//
 // Enter does what enter does on that row — the very act the row offers, run
 // through the same path (cqStartFlash), so attach, resume and "start again"
 // are not re-implemented here and cannot drift from the table. The cursor is
@@ -46,6 +55,19 @@ import (
 // table again, in a worse order.
 const findMax = 5
 
+// Where the finder was opened, which decides what it searches.
+const (
+	// findInAll is every session the cockpit can open: `/` on the live table,
+	// on the form that stands in for an empty one, and the palette's find.
+	findInAll = ""
+	// findInHistory is the history table's own rows: `/` with triage's
+	// history filter on.
+	findInHistory = "history"
+	// findInPanel is the product panel's history tab: that product's finished
+	// dispatchers, all of them, including the older ones the tab cuts.
+	findInPanel = "panel"
+)
+
 // findItem is one session the finder can open.
 type findItem struct {
 	// key holds the cursor across a re-rank or a reload: "d:"+id for a
@@ -56,11 +78,13 @@ type findItem struct {
 	// name) and the repo it is in.
 	name, where string
 
-	// row is the dispatcher's table row, and own the session of your own; own
-	// is the zero value on a dispatcher.
+	// row is the dispatcher's table row, own the session of your own and hist
+	// the product panel's history row; only the one the item is is set.
 	row    fleetRow
 	isOwn  bool
 	own    ownSession
+	isHist bool
+	hist   historyItem
 	status string
 }
 
@@ -80,9 +104,35 @@ type findHit struct {
 	litName, litW map[int]bool
 }
 
-// findItems is every session the finder can open, in tie-break order.
+// findItems is every session the finder can open from where it was opened, in
+// tie-break order.
 func (m model) findItems() []findItem {
 	var out []findItem
+	if m.findIn == findInPanel {
+		for _, h := range productPast[m.productFocusName()] {
+			out = append(out, findItem{
+				key: "h:" + h.id, name: h.feature, where: h.repo,
+				isHist: true, hist: h, status: h.ended + " · " + strings.TrimSuffix(h.at, " ago"),
+			})
+		}
+		return out
+	}
+	if m.findIn == findInHistory {
+		for _, r := range m.fleetPast() {
+			it := fleetFindItem(r)
+			// Every row here is history, so saying so says nothing: how it
+			// ended (deployed, merged, stopped) is the row's own signal.
+			it.status = r.signal
+			if it.status == "" {
+				it.status = "finished"
+			}
+			if !r.moved.IsZero() {
+				it.status += " · " + cqAge(r.moved)
+			}
+			out = append(out, it)
+		}
+		return out
+	}
 	for _, r := range m.fleetAll() {
 		// A placeholder is a dispatch that has no record yet, or a launch that
 		// never made one: there is no session behind it to open.
@@ -210,16 +260,17 @@ func (m model) findCursor(hits []findHit) int {
 	return 0
 }
 
-// findStart opens the bar, empty, with the selection on the first session.
-func (m model) findStart() model {
-	m.findOpen, m.findText, m.findSel = true, "", ""
+// findStart opens the bar, empty, with the selection on the first session, to
+// search what in names (findInAll, findInHistory).
+func (m model) findStart(in string) model {
+	m.findOpen, m.findText, m.findSel, m.findIn = true, "", "", in
 	return m
 }
 
 // findClose puts the bar away and forgets the query: the next `/` is a new
 // question, and a stale query would answer it before it was asked.
 func (m model) findClose() model {
-	m.findOpen, m.findText, m.findSel = false, "", ""
+	m.findOpen, m.findText, m.findSel, m.findIn = false, "", "", findInAll
 	return m
 }
 
@@ -269,6 +320,20 @@ func (m model) findOpenItem(it findItem) (model, tea.Cmd) {
 	m = m.findClose()
 	if it.isOwn {
 		return m.attachSession(supervisor.Session{Name: it.own.name, Socket: it.own.socket}, it.own.env)
+	}
+	if it.isHist {
+		// What enter does on the panel's history tab: the cursor onto the row
+		// and the resume line up for it. A dispatcher older than the tab
+		// shows has no row to put the cursor on, and the line is all of what
+		// enter does there anyway — it carries its own target.
+		for i, h := range m.historyFlat() {
+			if h.id == it.hist.id {
+				m.historyCursor = i
+				break
+			}
+		}
+		m.resumeOpen, m.resumeText, m.resumeAt = true, "", historyTarget(it.hist)
+		return m, nil
 	}
 	r := it.row
 	// The act fires on the triage table, whose flash is what says it ran; from
@@ -328,6 +393,13 @@ func (m model) findVerb(hits []findHit) string {
 	if it.isOwn {
 		return "jump in"
 	}
+	if it.isHist {
+		// The tab's own words for what its enter does (productHistoryBody).
+		if it.hist.session == "" {
+			return "dispatch it again"
+		}
+		return "resume"
+	}
 	for _, a := range it.row.acts {
 		if cqActKeyMatches(a.k, "enter") {
 			return a.d
@@ -374,6 +446,9 @@ func (m model) findBox(boxW, maxRows int) []string {
 	side := func(s string) string { return border("│") + " " + s + " " + border("│") }
 
 	title := " find a session "
+	if m.findIn != findInAll {
+		title = " find in history "
+	}
 	top := border("╭─") + fg(cMid, title) +
 		border(strings.Repeat("─", maxi(0, boxW-3-dispWidth(title)))+"╮")
 
@@ -381,6 +456,8 @@ func (m model) findBox(boxW, maxRows int) []string {
 	// typed that is just the number of sessions there are to find.
 	var count string
 	switch {
+	case of == 0 && m.findIn != findInAll:
+		count = "nothing finished yet"
 	case of == 0:
 		count = "no sessions yet"
 	case strings.TrimSpace(m.findText) == "":
@@ -410,8 +487,12 @@ func (m model) findBox(boxW, maxRows int) []string {
 		glyph, glyphHex := "", cFaint
 		statusHex := cFaint
 		if !h.item.isOwn {
-			glyph = fleetGlyph(h.item.row.rank)
-			glyphHex = fleetRankColor(h.item.row.rank)
+			rank := h.item.row.rank
+			if h.item.isHist {
+				rank = fleetPastRank // a panel row is history's, and has no rank of its own
+			}
+			glyph = fleetGlyph(rank)
+			glyphHex = fleetRankColor(rank)
 			statusHex = glyphHex
 		}
 		lines = append(lines, side(row(cw, bg,

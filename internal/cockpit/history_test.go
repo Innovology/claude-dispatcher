@@ -462,6 +462,11 @@ func TestHistoryIsCappedAndSaysWhatItCut(t *testing.T) {
 	if s.productHistory["acme"][0].feature != "feature 0" {
 		t.Errorf("history starts at %q, want the most recent", s.productHistory["acme"][0].feature)
 	}
+	// The whole of it is kept for the finder, in the same order: what the tab
+	// cuts is what `/` on the tab is for.
+	if all := s.productPast["acme"]; len(all) != total || all[0].feature != "feature 0" || all[total-1].feature != "feature "+itoa(total-1) {
+		t.Errorf("the whole history kept for the finder is %d rows, want all %d, newest first", len(all), total)
+	}
 
 	products, productHistory, historyOlder = s.products, s.productHistory, s.historyOlder
 	m := newModel()

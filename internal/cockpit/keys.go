@@ -251,7 +251,7 @@ func (m model) runCommand() (model, tea.Cmd) {
 	// triage, because every other lens's `/` searches that lens.
 	if c.name == "find" {
 		m.paletteOpen, m.paletteText = false, ""
-		return m.findStart(), nil
+		return m.findStart(findInAll), nil
 	}
 	direct := map[string]string{
 		"backlog": "backlog", "usage": "usage",
