@@ -182,10 +182,12 @@ type model struct {
 	searchAt   int
 	// findOpen is the session finder's bar being up (`/` on triage, find.go);
 	// findText is its query and findSel the key of the hit the selection is
-	// on, "" meaning the first.
+	// on, "" meaning the first. findIn is the list it was opened on, which is
+	// what it searches (findInAll, findInHistory).
 	findOpen bool
 	findText string
 	findSel  string
+	findIn   string
 	// sessionCursor is the Y tab: which session of the human's own is under
 	// the cursor.
 	sessionCursor int

@@ -221,6 +221,57 @@ func TestFindEnterOnHistoryResumes(t *testing.T) {
 	}
 }
 
+// On the history table the finder searches history: with nothing typed it is
+// the top of that table, a live dispatcher is not in it to be found, and enter
+// resumes the hit where it sits. The live rows coming first there put the
+// table the human had just left between them and what they went to find.
+func TestFindOnHistorySearchesHistory(t *testing.T) {
+	m := findModel(t)
+	older := fleet[3]
+	older.id, older.feature, older.repo, older.signal = "id-five", "five", "beta-svc", "stopped"
+	older.acts = []cqAct{{k: "⏎", d: "resume", ok: "resuming \"five\"…", keep: true}}
+	older.moved = older.moved.Add(-48 * time.Hour)
+	fleet = append(fleet, older)
+
+	m = press(m, "h")
+	m = press(m, "/")
+	if !m.findOpen {
+		t.Fatal("/ on history should open the finder")
+	}
+	if got := strings.Join(findNames(m), ","); got != "four,five" {
+		t.Errorf("with nothing typed the bar lists %s, want history and only history, newest first", got)
+	}
+	view := ansi.Strip(m.View())
+	if !strings.Contains(view, "find in history") {
+		t.Error("the bar should say it is searching history")
+	}
+	if !strings.Contains(view, "merged · 3h") || strings.Contains(view, "history · 3h") {
+		t.Error("a history hit should say how it ended, not that it is history")
+	}
+
+	m = findType(m, "one")
+	if hits, _, _ := m.findHits(); len(hits) != 0 {
+		t.Errorf("a live dispatcher was found from history: %v", findNames(m))
+	}
+	m = press(m, "ctrl+u")
+	m = findType(m, "five")
+	next, cmd := m.handleKey("enter")
+	m = next.(model)
+	if cmd == nil || m.cqFlash != "resuming \"five\"…" {
+		t.Fatalf("flash = %q, want the row's resume", m.cqFlash)
+	}
+	if r, ok := m.fleetSel(); !ok || r.id != "id-five" || m.fleetFilter() != fleetHistory {
+		t.Errorf("the cursor should be on the resumed row in history, got %q on %q", r.id, m.fleetFilter())
+	}
+
+	// Closed, the next / from the live table is a search of everything again.
+	m = press(m, "h")
+	m = press(m, "/")
+	if got := findNames(m); len(got) == 0 || got[0] != "one" {
+		t.Errorf("from the live table the finder should list everything, got %v", got)
+	}
+}
+
 // Enter on a session of your own jumps in. There is no server for it in a
 // test, so the attach says so — which is the attach having been asked.
 func TestFindEnterOnYourOwnSessionJumpsIn(t *testing.T) {

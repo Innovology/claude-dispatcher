@@ -341,9 +341,14 @@ func (m model) updateFloorQueue(k string) (model, tea.Cmd, bool) {
 	case "f":
 		return m.fleetSetFilter(fleetNextFilter(m.fleetFilter())), nil, true
 	case "/":
-		// The session finder (find.go). It opens on history as well as on the
-		// live table: what it searches is every session, not the rows on show.
-		return m.findStart(), nil, true
+		// The session finder (find.go). On the live table it searches every
+		// session, not just the rows on show; on history it searches history,
+		// which is what the human went there to find.
+		in := findInAll
+		if m.fleetFilter() == fleetHistory {
+			in = findInHistory
+		}
+		return m.findStart(in), nil, true
 	case "h":
 		// A toggle, not a step in the cycle: history is where you go to fetch one
 		// thing back, and the way out of it is the key that got you in. It closes
