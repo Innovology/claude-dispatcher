@@ -102,6 +102,30 @@ func TestVelDwellSinceBillsStopFailureAsWaiting(t *testing.T) {
 	}
 }
 
+// A compaction is the same conversation summarised, so the time after it
+// belongs to whatever held before it. The idle one lands about an hour into a
+// wait, while the session sits at its prompt; logged as SessionStart, that
+// hour went on the working side of the split and the wait it cut in two was
+// counted as two hand-backs. Mid-turn, the turn goes on working.
+func TestVelDwellSinceCarriesACompaction(t *testing.T) {
+	t0 := time.Now().Add(-3 * time.Hour)
+	writeEvents(t,
+		ev(t0, 0, "UserPromptSubmit", "a"),               // working 10m
+		ev(t0, 10*time.Minute, state.EventCompact, "a"),  // still working 10m
+		ev(t0, 20*time.Minute, "Stop", "a"),              // waiting 55m
+		ev(t0, 75*time.Minute, state.EventCompact, "a"),  // still waiting 25m
+		ev(t0, 100*time.Minute, "UserPromptSubmit", "a"), // working 5m
+		ev(t0, 105*time.Minute, "Stop", "a"),
+	)
+	d := velDwellSince(t0.Add(-time.Hour))
+	if d.working != 25*time.Minute || d.waiting != 80*time.Minute {
+		t.Errorf("dwell = %+v, want 25m working and 80m waiting", d)
+	}
+	if len(d.waits) != 1 || d.waits[0] != 80*time.Minute {
+		t.Errorf("waits = %v, want the one 80m hand-back the compaction fell inside", d.waits)
+	}
+}
+
 func TestVelDwellSinceIgnoresEventsBeforeTheCut(t *testing.T) {
 	t0 := time.Now().Add(-90 * time.Minute)
 	writeEvents(t,
