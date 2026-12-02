@@ -1071,6 +1071,25 @@
   turn to end before marking anything done. `pendingTasks` leaves that one
   shape out. An entry it cannot read still counts, and so does the Monitor
   tool, which lists as a shell with its command.
+  **And a compaction is not a new session.** Reported as "a session that's
+  sitting there on a question, but it's not being registered as wants you":
+  expo-sdk-58-ios27 ended its turn at 13:10 on "May I restart Colima on
+  ci-runner-2 once its current job finishes?" and read `running · session
+  started`. Claude Code runs the `SessionStart` hooks after every compaction
+  with `source: "compact"`, and claude 2.1.333 compacts an idle
+  conversation on its own before the prompt cache expires, about an hour into
+  a wait, at the empty prompt ("Compacted while idle"). The status machine
+  read that as a session starting: working, with `Said` and the wait wiped.
+  Five dispatchers waiting on the human read "session started" that afternoon
+  for this reason.
+  The session id, the transcript, the turn and its background agents all
+  carry on, so the only honest reading is none: hookcmd renames it
+  `SessionStart:compact` (`state.EventCompact`, the event and its matcher, as
+  `Notification:idle_prompt` is) before it is logged or applied. The record
+  is left as it was, it binds no launching record by directory, and the
+  velocity split bills the time after it to whatever held before it, so the
+  hour does not count as working and the wait it cuts stays one hand-back.
+  `startup`, `resume` and `clear` are still starts.
 - **A stop says what it needs, and only the human's stops reach the human.**
   Reported as "70% of the time I seem to just be pushing them along". Measured
   over 949 follow-up prompts in the transcripts: 28% of turns ended offering a
