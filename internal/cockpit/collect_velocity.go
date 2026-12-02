@@ -118,9 +118,19 @@ func velDwellState(event string) string {
 		return "waiting"
 	case "Notification:permission_prompt":
 		return "blocked"
+	// A compaction is the same conversation summarised in place, so it changes
+	// nothing about who holds the work. Logged as the SessionStart it is fired
+	// as, it billed the hour after every idle compaction — which lands about an
+	// hour into a wait, while the session sits at its prompt — as working.
+	case state.EventCompact:
+		return velCarry
 	}
 	return ""
 }
+
+// velCarry is velDwellState's answer for an event that says nothing new about
+// who holds the work: the interval after it goes to whatever held before it.
+const velCarry = "carry"
 
 // velDwell is measured time, per state, across every dispatcher in the window.
 // waits keeps each individual hand-back to the human so the factory metric can
@@ -161,20 +171,34 @@ func velDwellSince(cut time.Time) velDwell {
 		// written by a process per hook invocation — sort rather than trust the
 		// interleaving of two hooks that fired in the same instant.
 		sort.Slice(list, func(i, j int) bool { return list[i].Time.Before(list[j].Time) })
+		// held is the state the last event that said anything left the
+		// dispatcher in; a carried event (velCarry) leaves it as it was, and a
+		// wait it falls inside stays one hand-back rather than two.
+		held, inWait := "", false
 		for i := 0; i+1 < len(list); i++ {
+			s := velDwellState(list[i].Event)
+			carried := s == velCarry
+			if !carried {
+				held = s
+			}
 			span := list[i+1].Time.Sub(list[i].Time)
 			if span <= 0 {
 				continue
 			}
-			switch velDwellState(list[i].Event) {
+			switch held {
 			case "working":
 				d.working += span
 			case "waiting":
 				d.waiting += span
-				d.waits = append(d.waits, span)
+				if carried && inWait {
+					d.waits[len(d.waits)-1] += span
+				} else {
+					d.waits = append(d.waits, span)
+				}
 			case "blocked":
 				d.blocked += span
 			}
+			inWait = held == "waiting"
 		}
 	}
 	return d

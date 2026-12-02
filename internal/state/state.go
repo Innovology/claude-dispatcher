@@ -886,6 +886,18 @@ const (
 	EventAccountSwapped = "AccountSwapped"
 )
 
+// EventCompact is a SessionStart that a compaction fired: the same
+// conversation, summarised in place, and nothing new about whether it is
+// working or waiting. hookcmd logs it under this name — the event and its
+// matcher, as Notification:idle_prompt is — so the state machine leaves the
+// record alone and velDwellState bills the time after it to whatever held
+// before it.
+//
+// It is a constant because hookcmd writes it and the cockpit matches it, and a
+// drifting letter would not fail: the velocity lens would quietly bill every
+// idle compaction's hour to the wrong side again.
+const EventCompact = "SessionStart:compact"
+
 // AppendEvent appends one line to events.jsonl; failures are swallowed because
 // event logging must never disturb a live session.
 func AppendEvent(ev Event) {
