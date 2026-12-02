@@ -3,6 +3,8 @@
 // stdin; we translate events into dispatch status transitions:
 //
 //	SessionStart                   -> working (binds session_id/transcript)
+//	SessionStart, source "compact" -> no change: the same conversation,
+//	                                  summarised (logged as state.EventCompact)
 //	UserPromptSubmit               -> working
 //	PermissionRequest              -> blocked: a dialog is up, and whose
 //	PreToolUse:AskUserQuestion     -> blocked (a menu, so attach to answer it)
@@ -63,6 +65,9 @@ type hookInput struct {
 	TranscriptPath string `json:"transcript_path"`
 	Cwd            string `json:"cwd"`
 	HookEventName  string `json:"hook_event_name"`
+	// SessionStart only: why the session (re)started — "startup", "resume",
+	// "clear" or "compact". Read through eventFor.
+	Source string `json:"source"`
 	// Stop/SubagentStop only; read through pendingTasks, which counts the
 	// entries the session is waiting on and leaves out standing watches.
 	BackgroundTasks []json.RawMessage `json:"background_tasks"`
@@ -140,6 +145,7 @@ func Run(args []string) int {
 	raw, _ := io.ReadAll(os.Stdin)
 	var in hookInput
 	_ = json.Unmarshal(raw, &in)
+	event = eventFor(event, in)
 
 	dispatcherID := os.Getenv("CLAUDE_DISPATCHER_ID")
 	if event != "PostToolUse" { // PostToolUse is too chatty for the log
@@ -171,6 +177,34 @@ func Run(args []string) int {
 		_ = state.Save(d)
 	}
 	return 0
+}
+
+// eventFor is the event an invocation reports: the name its hook was installed
+// under, except that a SessionStart a compaction fired is state.EventCompact.
+//
+// Claude Code runs the SessionStart hooks after every compaction, with source
+// "compact", and that includes the one it does on its own while a session sits
+// idle — claude 2.1.333 summarises an idle conversation before its prompt cache
+// expires, about an hour after the turn ended ("Compacted while idle, before
+// the prompt cache expired"). Read as a session starting, that hour-old wait
+// became "working · session started" and its question was wiped: measured on
+// expo-sdk-58-ios27, a Stop at 13:10 ended on "May I restart Colima on
+// ci-runner-2 once its current job finishes?", and a SessionStart at 14:05
+// took the row off "want you" while the session sat at its empty prompt. Five
+// dispatchers on the table that afternoon read "session started" for the same
+// reason, every one of them waiting on the human.
+//
+// Nothing has started. The session id, the transcript, the turn and its
+// background agents all carry on, so the only honest reading of a compaction
+// is no reading at all: whatever the record said before it is still true.
+// Renamed here, before anything is logged or applied, every reader sees the
+// difference — the state machine and the cwd binding stop treating it as a
+// start, and the event log says what happened.
+func eventFor(arg string, in hookInput) string {
+	if arg == "SessionStart" && in.Source == "compact" {
+		return state.EventCompact
+	}
+	return arg
 }
 
 // refreshCommits records the SHAs produced on the feature branch since
@@ -212,7 +246,8 @@ func resolve(dispatcherID, event string, in hookInput) *state.Dispatch {
 	// A freshly launched dispatch has no session id yet; bind the first
 	// SessionStart arriving from its worktree (or repo, for records from
 	// before per-dispatch worktrees). Records are sorted newest-first within
-	// a status, so the most recent launch wins.
+	// a status, so the most recent launch wins. A compaction is never a
+	// session's first word, so it binds nothing (eventFor renames it).
 	if event == "SessionStart" && in.Cwd != "" {
 		for _, d := range all {
 			if d.Status != state.StatusLaunching {
@@ -315,7 +350,9 @@ func applyFanOut(d *state.Dispatch, event string, in hookInput) bool {
 		return d.SubagentStopped(in.AgentID, in.AgentType, time.Now())
 	case "SessionStart":
 		// A new session starts with no fan-out: no subagent survives the
-		// session that spun it out.
+		// session that spun it out. A compaction is not one (eventFor) and
+		// arrives as state.EventCompact, so a background agent running across
+		// it stays on the record.
 		if len(d.Subagents) == 0 {
 			return false
 		}
@@ -359,6 +396,12 @@ func applyStatus(d *state.Dispatch, event string, in hookInput) bool {
 		d.StatusReason = "session started"
 		d.WaitingOnTasks = false
 		d.Menus = nil
+	case state.EventCompact:
+		// The conversation summarised in place (eventFor). A wait is still the
+		// same wait, with the same question in Said; a turn in progress is still
+		// in progress. Spelt out rather than left to the default, because this
+		// is the SessionStart that used to reset all of it.
+		return false
 	case "UserPromptSubmit":
 		d.Status = state.StatusWorking
 		d.StatusReason = "processing your prompt"
