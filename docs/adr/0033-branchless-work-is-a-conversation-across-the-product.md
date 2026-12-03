@@ -171,9 +171,22 @@ repo's trust says nothing about the rest of it. That folder is trusted only if
 the human trusted it, and a repo nobody trusted confers nothing. Either way
 claude asks, the record says so (`ReasonUntrustedLaunch`), and a launch stalled
 there is led with "add a folder this conversation was given" rather than a
-worktree it does not have. Resume carries each directory's trust into the
-account it now runs under, since `a` moves a conversation between accounts and
-trust is kept per account. The other fix offered, starting the session in the
+worktree it does not have.
+
+Resume applies the same rule. It first shipped copying only the trust each
+folder already had, into the account the conversation now runs under, since `a`
+moves a conversation between accounts and trust is kept per account. That
+missed the case that was reported again two days later. A conversation launched
+before the fix was resumed, `player-app/` had no trust yet, and with nobody
+watching the session sat on the dialog for three hours. Resume has no scope:
+the record keeps the folders the conversation was given, not the repos behind
+them. So each folder's repository is read off the disk the way discovery reads
+one (`repos.Held`): a checkout, a project folder holding the common git dir,
+or a folder whose every entry is a checkout of one repository. A folder that
+holds the human's other repositories as well holds none, here as at launch. A
+resume that leaves any folder untrusted says so on the record, as a launch does.
+
+The other fix offered, starting the session in the
 root branch's checkout, would have given up the folder whose CLAUDE.md is the
 brief and keys the transcript. It would also have left a branch the
 conversation cuts outside every directory it was given, so working there would

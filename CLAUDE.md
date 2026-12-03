@@ -381,10 +381,13 @@
   repo, because Claude Code files that trust under `<project>/.bare` (measured
   on 2.1.333) and the checkouts. So the launch copies the repo's trust, from
   the checkout or that key (`repoTrustKeys`), onto the checkout, the project
-  folder and our `worktrees/<repo>`, and Resume carries it into the account it
-  runs under. The folder a clone's sibling worktrees sit in holds the human's
-  other repositories, so it gets nothing; claude asks there, and the record says
-  so. **It starts as a conversation and can turn into work** — "start a
+  folder and our `worktrees/<repo>`. Resume does the same, in the account it
+  runs under. The record keeps folders and not repos, so Resume reads each
+  folder's repository off the disk (`repos.Held`). Copying only a folder's own
+  trust left a conversation launched before the fix on the dialog, unattended,
+  for three hours. The folder a clone's sibling worktrees sit in holds the
+  human's other repositories, so it gets nothing; claude asks there, and the
+  record says so. **It starts as a conversation and can turn into work** — "start a
   conversation about the project but then evolve into either a [dispatcher on a
   branch] or an orchestrator". The contract says the human's checkouts are read
   and never changed, and that work goes onto a branch first. Two verbs, run from
@@ -1386,7 +1389,8 @@
   and the read of git's own metadata that turns the checkouts it finds into
   repositories (common dir, name from origin, canonical checkout, the worktree
   registry). No git process — every answer comes from files, because a
-  discovery runs on every load. `env.go` is the other half of what a repo
+  discovery runs on every load. `Held` is that read for one folder, for a
+  caller with a path and no portfolio. `env.go` is the other half of what a repo
   is for a dispatch: the tmux server its sessions live on and the command
   they are launched under, both resolved rather than typed.
 - `internal/appearance` — whether the OS is set light or dark, asked (never
