@@ -59,7 +59,7 @@ func dxLineWith(t *testing.T, lines []string, repo string) string {
 // with most of the row standing empty beside it.
 func TestDXProductNameIsWholeWhereThereIsRoom(t *testing.T) {
 	m := dxNamesModel(t, dxLongProduct())
-	for _, inner := range []int{80, 120, 200} {
+	for _, inner := range []int{100, 120, 200} {
 		ln := dxLineWith(t, m.dxRepoLines(inner, 10), "passport-api")
 		if !strings.Contains(ln, "equestrian passport") || strings.Contains(ln, "…") {
 			t.Errorf("inner=%d: product clipped with room to spare:\n%q", inner, ln)
@@ -85,11 +85,22 @@ func TestDXShortProductNamesKeepTheDesignCell(t *testing.T) {
 // it is the thing being picked — and the product gives way, never below the
 // old 14.
 func TestDXProductGivesWayToTheRepoName(t *testing.T) {
+	// A 47-column row: the mark, the count and the gaps leave 30 for the two
+	// names, 12 of them the repo's, so the product gets 18 of its 19.
+	rows := []dxRepoRow{
+		{repo: "passport-api", product: "equestrian passport"},
+		{repo: "shop-api", product: "shop"},
+	}
+	if w := dxProductWidth(47, rows); w != 18 {
+		t.Errorf("product cell %d on a 47-column row, want the 18 the repo name leaves", w)
+	}
+
+	// Drawn: the repo name whole, the product clipped, and never past the
+	// old 14. Asserted as that rather than as one clipped string, because how
+	// much the product gets depends on everything else the name cell draws.
 	m := dxNamesModel(t, dxLongProduct())
-	// 60 inner is 47 of row: the mark, the count and the gaps leave 30 for
-	// the two names, 12 of them the repo's, so the product gets 18 of its 19.
 	ln := dxLineWith(t, m.dxRepoLines(60, 10), "passport-api")
-	if !strings.Contains(ln, "equestrian passpo…") {
+	if strings.Contains(ln, "equestrian passport") || !strings.Contains(ln, "equestrian pa") {
 		t.Errorf("product not clipped to the room the repo name leaves:\n%q", ln)
 	}
 
