@@ -183,6 +183,20 @@ func (s Scope) trustFrom(dir string) []string {
 	return nil
 }
 
+// heldTrustKeys is trustFrom for a caller with a folder and no scope (Resume,
+// whose record keeps the folders a conversation was given and not the repos
+// behind them): the folder's own trust, then the trust of the one repository
+// it holds and nothing else (repos.Held) — the same folders trustFrom names,
+// read off the disk. A folder holding the human's other repositories as well
+// holds none, and inherits nothing, here as at launch.
+func heldTrustKeys(dir string) []string {
+	keys := []string{dir}
+	if r, ok := repos.Held(dir); ok {
+		keys = append(keys, repoTrustKeys(r)...)
+	}
+	return keys
+}
+
 // homeIsTheRepos reports whether the folder r's worktrees are cut in holds r
 // and nothing else: this tool's own worktrees/<repo>, or a project folder, the
 // one holding the common git dir with every checkout beside it.
