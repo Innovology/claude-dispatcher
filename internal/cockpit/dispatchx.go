@@ -270,8 +270,13 @@ func dxSort(rows []dxRepoRow) {
 // dxRows are the repos matching the filter. A repo matches on its own name or
 // on its product, so "checkout" and "payments" both narrow to the same handful.
 func (m model) dxRows() []dxRepoRow {
-	all := m.dxAllRepos()
-	q := strings.ToLower(strings.TrimSpace(m.dxFilter))
+	return dxMatch(m.dxAllRepos(), m.dxFilter)
+}
+
+// dxMatch narrows all to the rows the filter names, for a caller that also
+// needs the unfiltered list and should not read the snapshot twice for it.
+func dxMatch(all []dxRepoRow, filter string) []dxRepoRow {
+	q := strings.ToLower(strings.TrimSpace(filter))
 	if q == "" {
 		return all
 	}
@@ -1559,32 +1564,99 @@ func (m model) dxRepoLines(inner, room int) []string {
 	if room < 1 {
 		return nil
 	}
-	rows := m.dxRows()
+	all := m.dxAllRepos()
+	rows := dxMatch(all, m.dxFilter)
 	if len(rows) == 0 {
 		return []string{dxHintRow(inner, m.dxRepoNone())}
 	}
+	prodW := dxProductWidth(dxRepoWidth(inner), all)
 	sel := clampCursor(m.dxRepo, len(rows))
 	start, end := window(sel, len(rows), room)
 	out := make([]string, 0, end-start)
 	for i := start; i < end; i++ {
-		out = append(out, dxRepoLine(inner, rows[i], i == sel))
+		out = append(out, dxRepoLine(inner, prodW, rows[i], i == sel))
 	}
 	return out
 }
 
-// dxRepoLine is one candidate repo.
+// dxProductMin is the design's PRODUCT cell, kept as the floor so a list of
+// short product names is laid out exactly as it was.
+const dxProductMin = 14
+
+// The widths at which the repo list's optional cells appear: the product, the
+// in-flight count and the commit age. dxRepoLine sheds them on these and
+// dxProductWidth reserves room for them on the same ones, so the two cannot
+// disagree about what else is on the row.
+const (
+	dxShowProductW = 44
+	dxShowOutW     = 40
+	dxShowLastW    = 56
+)
+
+// dxRepoWidth is the width a repo row is drawn in, after the indent the list
+// gives back to the names on a narrow pane.
+func dxRepoWidth(inner int) int {
+	indent := dxIndent
+	if inner < dxNarrowW {
+		indent = pad
+	}
+	return maxi(1, inner-indent)
+}
+
+// dxProductWidth is the PRODUCT cell for a repo row width cells wide: as wide
+// as the longest product name, so far as the row has room for it.
+//
+// It was a fixed 14, which cut "EQUESTRIAN PASSPORT" to "EQUESTRIAN PAS…" on a
+// terminal with sixty columns standing empty to its right. Room is what the
+// row has left once its other cells are placed and the longest repo name is
+// whole, because the repo name is the thing being picked: the product only
+// grows into width the names do not need, and on a pane too narrow for both it
+// keeps the old 14 and is clipped there as it always was. The widest names are
+// taken across every candidate, not the rows the filter leaves or the window
+// shows, so the columns stand still while the human types and scrolls.
+func dxProductWidth(width int, rows []dxRepoRow) int {
+	prodWant, repoWant := 0, 0
+	for _, r := range rows {
+		prodWant = maxi(prodWant, dispWidth(r.product))
+		repoWant = maxi(repoWant, dispWidth(dxRowName(r)))
+	}
+	if prodWant <= dxProductMin {
+		return dxProductMin
+	}
+	// The mark and its gap, then the gap after the product itself.
+	others := 2 + dxGapW + dxGapW
+	if width >= dxShowOutW {
+		others += dxGapW + 9
+	}
+	if width >= dxShowLastW {
+		others += dxGapW + 10
+	}
+	return maxi(dxProductMin, mini(prodWant, width-others-repoWant))
+}
+
+// dxRowName is what a row prints in its name cell: the repo, or for a product
+// picked whole, what it spans and what it is not. dxProductWidth measures the
+// same string, so the product never grows over a whole-product label.
+func dxRowName(r dxRepoRow) string {
+	if r.whole {
+		return "all " + itoa(r.repos) + " repos · no branch"
+	}
+	return r.repo
+}
+
+// dxRepoLine is one candidate repo, its product drawn prodW wide.
 //
 // Same one-flex-column discipline as the other lists (see cqRestRow): every
 // proportional column is a fixed cell and exactly one column flexes, so the row
 // stays column-exact. The columns shed right to left as the pane narrows —
 // commit age first, then the in-flight count — because the repo name is the
 // thing being picked and the product is what it is scanned by.
-func dxRepoLine(inner int, r dxRepoRow, on bool) string {
+func dxRepoLine(inner, prodW int, r dxRepoRow, on bool) string {
 	indent := dxIndent
 	if inner < dxNarrowW {
 		indent = pad
 	}
-	width := maxi(1, inner-indent)
+	width := dxRepoWidth(inner)
 
 	bg, mark, nameHex := cTransparent, " ", cMid
 	if on {
@@ -1598,19 +1670,14 @@ func dxRepoLine(inner int, r dxRepoRow, on bool) string {
 	}
 
 	segs := []seg{c(mark, 2, cMid), c("", dxGapW, "")}
-	if width >= 44 {
-		segs = append(segs, c(truncate(r.product, 14), 14, cFaint), c("", dxGapW, ""))
+	if width >= dxShowProductW {
+		segs = append(segs, c(truncate(r.product, prodW), prodW, cFaint), c("", dxGapW, ""))
 	}
-	name := r.repo
-	if r.whole {
-		// The product as a whole, said as what it spans and what it is not.
-		name = "all " + itoa(r.repos) + " repos · no branch"
-	}
-	segs = append(segs, flexc(name, nameHex))
-	if width >= 40 {
+	segs = append(segs, flexc(dxRowName(r), nameHex))
+	if width >= dxShowOutW {
 		segs = append(segs, c("", dxGapW, ""), cr(out, 9, cFaint))
 	}
-	if width >= 56 {
+	if width >= dxShowLastW {
 		segs = append(segs, c("", dxGapW, ""), cr(r.last, 10, cFaint))
 	}
 	return flG(blank(indent) + row(width, bg, segs...))
