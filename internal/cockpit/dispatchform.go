@@ -564,6 +564,44 @@ func window(sel, n, size int) (start, end int) {
 	return start, end
 }
 
+// dfNameMin is the overlay's repo-name cell as designed: the width it keeps
+// wherever the names and their products both fit beside it.
+const dfNameMin = 34
+
+// dfProduct is a repo's product as the overlay's list prints it.
+func dfProduct(r repos.Repo) string {
+	if r.Product == "" {
+		return "—"
+	}
+	return r.Product
+}
+
+// dfNameWidth is the repo-name cell of the overlay's list on a row iw wide.
+//
+// It was a fixed 34, which clipped a longer name with the row empty beside it
+// and, on a narrow terminal, cut the product down to "equestrian pas…" while
+// the name cell beside it stood two-thirds blank. Neither name is clipped now
+// unless the row cannot hold both: a long repo name takes the room the
+// products do not need, and on a narrow row the cell gives back its slack —
+// never past the names' own width — so the product can be whole. Measured
+// across every repo the overlay lists, not the ones the filter leaves, so the
+// columns stand still while the human types.
+func dfNameWidth(iw int, rs []repos.Repo) int {
+	nameWant, prodWant := 0, 0
+	for _, r := range rs {
+		nameWant = maxi(nameWant, dispWidth(r.Name))
+		prodWant = maxi(prodWant, dispWidth(dfProduct(r)))
+	}
+	want := nameWant + dxGapW
+	// What the names may have once the marker is placed and the longest
+	// product is whole.
+	spare := iw - 2 - prodWant
+	if want > dfNameMin {
+		return maxi(dfNameMin, mini(want, spare))
+	}
+	return mini(dfNameMin, maxi(want, spare))
+}
+
 // viewDispatchForm renders the new-dispatch overlay.
 func (m model) viewDispatchForm(w, h int) string {
 	df := m.dispatchForm
@@ -586,11 +624,7 @@ func (m model) viewDispatchForm(w, h int) string {
 
 	// Breadcrumb of what's already been chosen.
 	if df.step > dispatchRepo {
-		prod := df.repo.Product
-		if prod == "" {
-			prod = "—"
-		}
-		lines = append(lines, row(iw, "", c("repo", 10, cFaint), flexc(df.repo.Name+"  ·  "+prod, cMid)))
+		lines = append(lines, row(iw, "", c("repo", 10, cFaint), flexc(df.repo.Name+"  ·  "+dfProduct(df.repo), cMid)))
 	}
 	if df.step > dispatchFeature {
 		lines = append(lines, row(iw, "", c("feature", 10, cFaint), flexc(df.branchPreview(), cMid)))
@@ -629,20 +663,17 @@ func (m model) viewDispatchForm(w, h int) string {
 			room = 1
 		}
 		start, end := window(sel, len(vis), room)
+		nameW := dfNameWidth(iw, df.repos)
 		for i := start; i < end; i++ {
 			r := vis[i]
 			bg, marker, nameColor := cTransparent, " ", cFg
 			if i == sel {
 				bg, marker, nameColor = cSel, "▸", cWhite
 			}
-			prod := r.Product
-			if prod == "" {
-				prod = "—"
-			}
 			lines = append(lines, row(iw, bg,
 				c(marker, 2, cMid),
-				c(r.Name, 34, nameColor),
-				flexc(prod, cDim),
+				c(r.Name, nameW, nameColor),
+				flexc(dfProduct(r), cDim),
 			))
 		}
 
