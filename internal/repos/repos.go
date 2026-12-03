@@ -453,6 +453,55 @@ func configSection(s string) string {
 	return name + "." + strings.Trim(strings.TrimSpace(sub), `"`)
 }
 
+// Held is the one repository dir holds, read from files as discovery reads
+// one, for a caller that has a folder and not the portfolio. There are three
+// ways a folder holds a repository: it is a checkout of it; it is the project
+// folder of the bare layout, holding the common git dir with the checkouts
+// beside it; or every entry in it is a checkout of that repository, as this
+// tool's own worktrees/<repo> is. A folder holding more than one repository,
+// or anything that is not a checkout beside them (wherever the human keeps
+// their clones), holds none. The Repo carries what identifies the repository
+// — GitDir, its checkouts, the canonical one — and nothing config would add.
+func Held(dir string) (Repo, bool) {
+	dir = filepath.Clean(dir)
+	of := func(common string, found ...string) (Repo, bool) {
+		wts := worktrees(common)
+		return Repo{Name: repoName(common), Path: canonical(wts, found), GitDir: common, Worktrees: wts}, true
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+		return of(commonDir(dir), dir)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return Repo{}, false
+	}
+	var bare []string
+	for _, e := range entries {
+		if p := filepath.Join(dir, e.Name()); e.IsDir() && e.Name() != ".git" && isGitDir(p) {
+			bare = append(bare, p)
+		}
+	}
+	if len(bare) == 1 {
+		return of(bare[0])
+	}
+	if len(bare) > 1 || len(entries) == 0 {
+		return Repo{}, false
+	}
+	common := ""
+	for _, e := range entries {
+		p := filepath.Join(dir, e.Name())
+		if _, err := os.Stat(filepath.Join(p, ".git")); err != nil || !e.IsDir() {
+			return Repo{}, false
+		}
+		c := commonDir(p)
+		if common != "" && c != common {
+			return Repo{}, false
+		}
+		common = c
+	}
+	return of(common)
+}
+
 // isRepoContainer reports whether dir holds a bare repository whose checkouts
 // live beside it — the `<project>/.bare` layout.
 func isRepoContainer(dir string) bool {

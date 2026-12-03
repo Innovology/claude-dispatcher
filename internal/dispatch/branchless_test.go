@@ -373,8 +373,24 @@ func TestResumingABranchlessDispatcherPutsItsBriefBack(t *testing.T) {
 func projectRepo(t *testing.T, name, product string) (repos.Repo, string) {
 	t.Helper()
 	project := filepath.Join(t.TempDir(), name)
-	for _, d := range []string{".bare", "main"} {
-		if err := os.MkdirAll(filepath.Join(project, d), 0o755); err != nil {
+	bare, main := filepath.Join(project, ".bare"), filepath.Join(project, "main")
+	wt := filepath.Join(bare, "worktrees", "main")
+	// Written as `git clone --bare` and `git worktree add` leave them, since
+	// that is how repos.Held reads a folder: no git process, just the files.
+	for _, d := range []string{filepath.Join(bare, "objects"), filepath.Join(bare, "refs"), wt, main} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for path, body := range map[string]string{
+		filepath.Join(bare, "HEAD"):    "ref: refs/heads/main\n",
+		filepath.Join(bare, "config"):  "[core]\n\tbare = true\n",
+		filepath.Join(wt, "gitdir"):    filepath.Join(main, ".git") + "\n",
+		filepath.Join(wt, "commondir"): "../..\n",
+		filepath.Join(wt, "HEAD"):      "ref: refs/heads/main\n",
+		filepath.Join(main, ".git"):    "gitdir: " + wt + "\n",
+	} {
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -491,5 +507,52 @@ func TestResumingAConversationOnAnotherAccountCarriesItsFoldersTrust(t *testing.
 	}
 	if _, ok := got["/src/nobody"]; ok {
 		t.Errorf("a folder nobody trusted was trusted for the account: %v", got["/src/nobody"])
+	}
+}
+
+// Reported again after the fix shipped: a conversation launched before it was
+// resumed, claude asked about player-app/ once more, and with nobody there the
+// session sat on the dialog for three hours. The record keeps the folders it
+// was given and not the repos behind them, so Resume reads the repo off each
+// folder and copies its trust as the launch does; a folder it cannot vouch for
+// leaves the record saying claude will ask, so a stall there is led with the
+// dialog and not with silence.
+func TestResumingAConversationFromBeforeTheFixTrustsItsFolders(t *testing.T) {
+	t.Setenv("CLAUDE_DISPATCHER_STATE", t.TempDir())
+	stubStart(t)
+	app, project := projectRepo(t, "player-app", "pp")
+	home := writeClaudeConfig(t, map[string]any{
+		app.GitDir: map[string]any{"hasTrustDialogAccepted": true},
+	})
+	resume := func(dirs ...string) *state.Dispatch {
+		t.Helper()
+		d := &state.Dispatch{
+			ID: state.NewID(), Feature: "submit build", Slug: "submit-build", Product: "pp", Branchless: true,
+			WorktreePath: filepath.Join(state.BranchlessDir(), "submit-build"), AddDirs: dirs,
+			SessionID: "sess-1", Mode: string(ModeAuto), TmuxSession: "disp-submit-build", Status: state.StatusExited,
+		}
+		if err := state.Save(d); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := Resume(d, ""); err != nil {
+			t.Fatalf("Resume: %v", err)
+		}
+		return d
+	}
+
+	d := resume(project)
+	if trusted, _ := readProjects(t, home)[project]["hasTrustDialogAccepted"].(bool); !trusted {
+		t.Errorf("the project folder was resumed into untrusted, so claude asks about it")
+	}
+	if d.StatusReason != "resuming its session" {
+		t.Errorf("reason = %q, but nothing it was given is untrusted", d.StatusReason)
+	}
+
+	src := t.TempDir()
+	if d := resume(project, src); d.StatusReason != state.ReasonUntrustedLaunch {
+		t.Errorf("reason = %q, want it to say claude will ask about %s", d.StatusReason, src)
+	}
+	if _, ok := readProjects(t, home)[src]; ok {
+		t.Errorf("a folder holding no repository was trusted on resume")
 	}
 }
