@@ -204,3 +204,42 @@ func TestTrustOwnDirForAnotherAccount(t *testing.T) {
 		t.Errorf("written to the human's own file instead: %v", p)
 	}
 }
+
+// A repo's trust can be recorded in more than one place, and a directory
+// inherits it from whichever has it: the first trusted source is the entry
+// copied, an untrusted one ahead of it is passed over, and none trusted is
+// nothing written.
+func TestInheritTrustTakesTheFirstTrustedSource(t *testing.T) {
+	home := writeClaudeConfig(t, map[string]any{
+		"/p/app/main":  map[string]any{"hasTrustDialogAccepted": false},
+		"/p/app/.bare": map[string]any{"hasTrustDialogAccepted": true, "allowedTools": []any{"Bash(go:*)"}},
+	})
+	if !inheritTrust("", "/p/app", "/p/app/main", "/p/app/.bare") {
+		t.Fatal("a folder whose repo is trusted under its second key did not inherit it")
+	}
+	got := readProjects(t, home)["/p/app"]
+	if trusted, _ := got["hasTrustDialogAccepted"].(bool); !trusted || got["allowedTools"] == nil {
+		t.Errorf("entry = %v, want the trusted source's, trusted", got)
+	}
+
+	if inheritTrust("", "/q/other", "/q/other/main", "/q/other/.bare") {
+		t.Error("trusted a folder none of whose sources is")
+	}
+	if inheritTrust("", "/q/other") {
+		t.Error("trusted a folder with nothing to inherit from")
+	}
+	if _, ok := readProjects(t, home)["/q/other"]; ok {
+		t.Error("something was written for a folder that inherited nothing")
+	}
+}
+
+// A folder the human trusted themselves is trusted whatever it would inherit
+// from, including nothing — the one way a folder with no repo of its own is.
+func TestInheritTrustKeepsWhatTheHumanTrusted(t *testing.T) {
+	writeClaudeConfig(t, map[string]any{
+		"/src": map[string]any{"hasTrustDialogAccepted": true},
+	})
+	if !inheritTrust("", "/src") {
+		t.Error("a folder the human trusted was reported untrusted")
+	}
+}

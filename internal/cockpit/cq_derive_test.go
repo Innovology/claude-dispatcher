@@ -444,6 +444,13 @@ func TestAStalledLaunchWantsYou(t *testing.T) {
 	if lead := cqLeadOf(s, rec, kind); !strings.Contains(lead, "trust this worktree") {
 		t.Errorf("lead for an untrusted launch = %q", lead)
 	}
+	// A conversation has no worktree: its dialog is about a folder it was
+	// given, and the lead names that one rather than one it does not have.
+	talk := *rec
+	talk.Branchless = true
+	if lead := cqLeadOf(s, &talk, kind); !strings.Contains(lead, "add a folder this conversation was given") {
+		t.Errorf("lead for a conversation's untrusted folder = %q", lead)
+	}
 
 	fresh := time.Now().Add(-5 * time.Second)
 	rec.SessionStartedAt = &fresh

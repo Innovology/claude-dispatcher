@@ -147,12 +147,26 @@ func Resume(d *state.Dispatch, prompt string) (ResumeMode, string, error) {
 	// and kill and tidy remove it like one, so it is rebuilt like one — or the
 	// session reopens on work whose folder is gone. One it went into without
 	// cutting is somebody else's, and not ours to put back.
+	untrusted := false
 	if d.Branchless {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return "", "", fmt.Errorf("recreate %s: %w", dir, err)
 		}
 		restoreBrief(d.ID, dir)
-		trustOwnDir(d.ConfigDir, dir)
+		untrusted = !trustOwnDir(d.ConfigDir, dir)
+		// The directories it is given carry their repo's trust, as at launch
+		// (trustFrom), and for the same reason: claude asks about each one it
+		// has no trust for, and a resume nobody is watching sits on that
+		// dialog. The record keeps the folders and not the repos behind them,
+		// so the repo is read off each folder (repos.Held). Not only the trust
+		// the launch wrote: a conversation launched before the launch wrote any
+		// was resumed onto the dialog, and sat there for three hours. Nor only
+		// in the account it went out on, since `a` moves it to another.
+		for _, given := range d.AddDirs {
+			if !inheritTrust(d.ConfigDir, given, heldTrustKeys(given)...) {
+				untrusted = true
+			}
+		}
 		if err := rebuildTaken(d); err != nil {
 			return "", "", err
 		}
@@ -257,6 +271,11 @@ func Resume(d *state.Dispatch, prompt string) (ResumeMode, string, error) {
 	mode := ResumeStarted
 	if relaunch {
 		d.StatusReason, mode = "starting again", ResumeRelaunched
+	}
+	if untrusted {
+		// Said as a launch says it, so a resume stalled on the dialog is led
+		// with the dialog rather than with silence.
+		d.StatusReason = state.ReasonUntrustedLaunch
 	}
 	d.SessionStartedAt = &started
 	d.WaitingOnTasks = false

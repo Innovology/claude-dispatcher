@@ -144,6 +144,54 @@ unchanged) or `no branch`. With none:
 directory. With the prompt first, both directories given were readable, one
 with a space in its path, and a directory not given was denied.
 
+**Every directory the session is given carries its repo's trust.** Reported
+as "every time i start a branchless session from the dispatcher i am asked
+whether i should add the root of the project to the trusted folders", and
+then that the session "moves to main" the moment it starts. claude asks
+"Adding a new directory … Is this a directory you created or one you trust?"
+about every directory given with `--add-dir` that it has no trust recorded
+for, and the answer "holds for this session", so it asked at every launch,
+before the conversation's first word. On a project layout the directory given
+is the project folder (`player-app/`), because it holds the canonical checkout
+and is where the worktrees are cut, and working in the repo never trusts it:
+Claude Code files a repository's trust under the repository's root, measured on
+2.1.333 as `<project>/.bare` for the bare layout, and under the checkouts the
+human started it in. The folder is neither. The session then went straight to
+`player-app/main` to read, which is the checkout it had been trusted in all
+along.
+
+So the launch copies each directory's repo trust onto it, the way a dispatch's
+worktree has always inherited its repo's (`trustFrom`, `inheritTrust`). It
+does this for the repo's checkout, for the project folder, and for this tool's
+own `worktrees/<repo>`. The trust is read from the checkout or from Claude
+Code's own key for the repo (`repoTrustKeys`), in the account's file and then
+the human's own. It is still inherited, never invented. The folder a clone's
+sibling worktrees sit in is wherever the human keeps their repositories, so the
+repo's trust says nothing about the rest of it. That folder is trusted only if
+the human trusted it, and a repo nobody trusted confers nothing. Either way
+claude asks, the record says so (`ReasonUntrustedLaunch`), and a launch stalled
+there is led with "add a folder this conversation was given" rather than a
+worktree it does not have.
+
+Resume applies the same rule. It first shipped copying only the trust each
+folder already had, into the account the conversation now runs under, since `a`
+moves a conversation between accounts and trust is kept per account. That
+missed the case that was reported again two days later. A conversation launched
+before the fix was resumed, `player-app/` had no trust yet, and with nobody
+watching the session sat on the dialog for three hours. Resume has no scope:
+the record keeps the folders the conversation was given, not the repos behind
+them. So each folder's repository is read off the disk the way discovery reads
+one (`repos.Held`): a checkout, a project folder holding the common git dir,
+or a folder whose every entry is a checkout of one repository. A folder that
+holds the human's other repositories as well holds none, here as at launch. A
+resume that leaves any folder untrusted says so on the record, as a launch does.
+
+The other fix offered, starting the session in the
+root branch's checkout, would have given up the folder whose CLAUDE.md is the
+brief and keys the transcript. It would also have left a branch the
+conversation cuts outside every directory it was given, so working there would
+mean asking.
+
 ## Consequences
 
 - The record says `Branchless`, names the product, and carries `AddDirs`,
@@ -175,6 +223,10 @@ with a space in its path, and a directory not given was denied.
   inside another one given is left out, as on a project layout. The checkouts
   are writable too, and "change nothing in them" is a convention, as the rest
   of the contract is.
+- Each of those folders is written trusted in the session's account when its
+  repo is trusted, so a conversation over a product opens without a dialog.
+  The exception is a folder that holds more than its repo, which only the
+  human can trust.
 - Kill and tidy remove the worktree a conversation cut (`RemovableCheckout`),
   never one it only went into, and never its folder. Resume rebuilds the one
   it cut, on its branch, as it rebuilds any dispatch's worktree.
