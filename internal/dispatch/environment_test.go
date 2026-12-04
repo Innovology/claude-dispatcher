@@ -4,7 +4,9 @@ package dispatch
 
 import (
 	"testing"
+	"time"
 
+	"claude-dispatcher/internal/gcroot"
 	"claude-dispatcher/internal/repos"
 	"claude-dispatcher/internal/state"
 	"claude-dispatcher/internal/supervisor"
@@ -49,6 +51,113 @@ func TestLaunchRecordsTheServerAndTheEnvironmentItUsed(t *testing.T) {
 	}
 	if got := SessionOf(d); got != started {
 		t.Errorf("SessionOf(record) = %+v, but the session started was %+v", got, started)
+	}
+}
+
+// The dev shell a launch builds is kept as a GC root of the worktree it runs
+// in, and the record carries the profile, so that every later client — the
+// resume, the attach — runs the very same one rather than a fresh guess.
+func TestLaunchKeepsItsDevShellAsAGCRoot(t *testing.T) {
+	t.Setenv("CLAUDE_DISPATCHER_STATE", t.TempDir())
+	repo := initRepo(t)
+	roots := t.TempDir()
+
+	var startedEnv string
+	stubLaunch(t)
+	newSession = func(_ supervisor.Session, _, _, env string) error {
+		startedEnv = env
+		return nil
+	}
+
+	r := repos.Repo{Name: "playerpulse", Path: repo, Socket: "player-app", Env: repos.NixDevelop, GCRoots: roots}
+	d, err := Launch(r, "login fix", "fix it", ModeAuto, DefaultModel, DefaultRoot, false, ownAccount)
+	if err != nil {
+		t.Fatalf("Launch: %v", err)
+	}
+	profile := gcroot.Profile(roots, d.WorktreePath)
+	if profile == "" {
+		t.Fatalf("no profile for worktree %q", d.WorktreePath)
+	}
+	if want := gcroot.With(repos.NixDevelop, profile); d.EnvCommand != want || startedEnv != want {
+		t.Errorf("record's env = %q, started under %q, want %q", d.EnvCommand, startedEnv, want)
+	}
+}
+
+// A record launched before dev shells were kept names no profile, and its
+// next resume gives it one where config keeps them now — keyed by its own
+// worktree, like a launch's. A record that names one keeps it, wherever config
+// has since moved the roots (the test after this): the record is the account
+// of where its root is.
+func TestResumeKeepsTheDevShellOfTheRecordsWorktree(t *testing.T) {
+	t.Setenv("CLAUDE_DISPATCHER_STATE", t.TempDir())
+	roots := t.TempDir()
+	prev := gcRoots
+	gcRoots = func() string { return roots }
+	t.Cleanup(func() { gcRoots = prev })
+	repo := initRepo(t)
+
+	old := finished(t, repo)
+	old.EnvCommand = repos.NixDevelop
+	if err := state.Save(old); err != nil {
+		t.Fatal(err)
+	}
+	s := &stubSupervisor{alive: map[string]bool{}}
+	stubSessions(t, s)
+	if _, _, err := Resume(old, ""); err != nil {
+		t.Fatalf("Resume: %v", err)
+	}
+	want := gcroot.With(repos.NixDevelop, gcroot.Profile(roots, old.WorktreePath))
+	if s.started.env != want || old.EnvCommand != want {
+		t.Errorf("resumed under %q (record %q), want the worktree's profile: %q", s.started.env, old.EnvCommand, want)
+	}
+}
+
+func TestResumeKeepsTheProfileTheRecordNames(t *testing.T) {
+	t.Setenv("CLAUDE_DISPATCHER_STATE", t.TempDir())
+	prev := gcRoots
+	gcRoots = func() string { return t.TempDir() }
+	t.Cleanup(func() { gcRoots = prev })
+	repo := initRepo(t)
+
+	kept := finished(t, repo)
+	elsewhere := gcroot.With(repos.NixDevelop, gcroot.Profile(t.TempDir(), kept.WorktreePath))
+	kept.EnvCommand = elsewhere
+	if err := state.Save(kept); err != nil {
+		t.Fatal(err)
+	}
+	s := &stubSupervisor{alive: map[string]bool{}}
+	stubSessions(t, s)
+	if _, _, err := Resume(kept, ""); err != nil {
+		t.Fatalf("Resume: %v", err)
+	}
+	if s.started.env != elsewhere || kept.EnvCommand != elsewhere {
+		t.Errorf("resumed under %q (record %q), want the profile it was launched with: %q", s.started.env, kept.EnvCommand, elsewhere)
+	}
+}
+
+// An adopted session's directory is the human's own checkout, and its record
+// keeps that checkout's shell — the same root the human's own tooling keeps
+// for it, when gc_roots points both at one folder.
+func TestAnAdoptedSessionKeepsTheShellOfItsOwnCheckout(t *testing.T) {
+	t.Setenv("CLAUDE_DISPATCHER_STATE", t.TempDir())
+	repo := initRepo(t)
+	roots := t.TempDir()
+	prevAlive := sessionAlive
+	sessionAlive = func(supervisor.Session) bool { return true }
+	t.Cleanup(func() { sessionAlive = prevAlive })
+
+	d, err := Adopt(Adoption{
+		Session:   supervisor.Session{Name: "playerpulse__main", Socket: "player-app"},
+		Dir:       repo,
+		Repo:      repos.Repo{Name: "player-app", Path: repo, Env: repos.NixDevelop, GCRoots: roots},
+		Feature:   "robustness formula",
+		SessionID: "sid-1",
+	}, time.Now())
+	if err != nil {
+		t.Fatalf("Adopt: %v", err)
+	}
+	if want := gcroot.With(repos.NixDevelop, gcroot.Profile(roots, repo)); d.EnvCommand != want {
+		t.Errorf("adopted record's env = %q, want %q", d.EnvCommand, want)
 	}
 }
 

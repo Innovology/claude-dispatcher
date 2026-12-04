@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"claude-dispatcher/internal/config"
 	"claude-dispatcher/internal/repos"
 	"claude-dispatcher/internal/state"
 	"claude-dispatcher/internal/supervisor"
@@ -33,6 +34,16 @@ var (
 	uniqueName  = supervisor.UniqueName
 	newSession  = supervisor.NewSession
 )
+
+// gcRoots is where a resume keeps the dev shell of a record that names no
+// profile — one launched before shells were kept as GC roots — read from
+// config when it is asked for, the way a launch's repo would have been
+// (repos.GCRootsFor). Resume has the record and no repo, so it asks here. A
+// seam, so that no test reads the human's own config.
+var gcRoots = func() string {
+	cfg, _ := config.Load()
+	return repos.GCRootsFor(cfg)
+}
 
 // ResumeMode is what Resume actually did, so the caller's notice can say it
 // rather than assume it.
@@ -203,8 +214,10 @@ func Resume(d *state.Dispatch, prompt string) (ResumeMode, string, error) {
 	// The environment is the record's, made to work where the session now
 	// stands (repos.EnvIn): a record cut before that rule carries a bare
 	// `nix develop` that finds no flake in a worktree whose branch has none —
-	// which is the very launch a relaunch is retrying.
-	d.EnvCommand = repos.EnvIn(d.EnvCommand, d.RepoPath, dir)
+	// which is the very launch a relaunch is retrying. A record cut before
+	// dev shells were kept (ADR 0042) names no profile either, and is given
+	// one where config keeps them now; one that names a profile keeps it.
+	d.EnvCommand = repos.EnvIn(d.EnvCommand, d.RepoPath, dir, gcRoots())
 	if err := newSession(sess, dir, cmd, d.EnvCommand); err != nil {
 		if relaunch {
 			return "", "", failLaunch(d, err)

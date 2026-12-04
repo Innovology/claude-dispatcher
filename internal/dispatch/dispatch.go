@@ -173,7 +173,7 @@ func Launch(r repos.Repo, feature, prompt string, mode Mode, model Model, root R
 		Model:        string(model),
 		FanOut:       fanOut,
 		TmuxSocket:   r.Socket,
-		EnvCommand:   repos.EnvIn(r.Env, r.Path, worktree),
+		EnvCommand:   repos.EnvIn(r.Env, r.Path, worktree, r.GCRoots),
 		PaneShell:    r.Shell,
 		Color:        r.Color,
 		Account:      accountName(acct),

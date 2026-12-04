@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"claude-dispatcher/internal/cause"
+	"claude-dispatcher/internal/gcroot"
 )
 
 func Available() bool {
@@ -148,8 +149,15 @@ func (s Server) ListSessions() []string {
 // it builds before the error — 883 lines, measured, of which the first was the
 // one the record kept: "copying path '…-nss-cacert-3.115' from
 // 'https://cache.nixos.org'...".
+//
+// A `nix develop` env that keeps its shell as a GC root (--profile, ADR 0042)
+// is tended on both sides of the run: nix will not make the folder it writes
+// the profile into, and a shell that changed leaves the generation it replaced
+// rooted until somebody drops it (gcroot.Tend).
 func (s Server) NewSession(name, dir, shellCommand, env string) error {
+	gcroot.Tend(env)
 	out, err := s.clientIn(dir, env, "new-session", "-d", "-s", name, "-c", dir, "--", "/bin/sh", "-c", shellCommand).CombinedOutput()
+	gcroot.Tend(env)
 	if err != nil {
 		return cause.Failed("tmux new-session", out, err)
 	}
@@ -488,7 +496,11 @@ func processParents() map[string]bool {
 // And it runs from the session's own directory, for the reason on clientIn —
 // asked of tmux rather than passed in, so a session the human started
 // themselves is covered as well as one a record describes.
+//
+// A profile the env keeps its shell under is readied first, as at launch
+// (gcroot.Tend): the command runs as soon as it is handed back.
 func (s Server) AttachCmd(name, env string) *exec.Cmd {
+	gcroot.Tend(env)
 	var dir string
 	if strings.TrimSpace(env) != "" {
 		dir = s.sessionPath(name)

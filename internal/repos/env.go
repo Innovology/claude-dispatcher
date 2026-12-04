@@ -19,6 +19,7 @@ import (
 	"sync"
 
 	"claude-dispatcher/internal/config"
+	"claude-dispatcher/internal/gcroot"
 	"claude-dispatcher/internal/state"
 )
 
@@ -91,15 +92,34 @@ func envFor(cfg *config.Config, name, checkout string) string {
 // it means and is passed as written. The reference is a plain path unless it
 // holds whitespace, which the env string is split on (tmux.cmdIn), and then a
 // git+file URL with the path escaped.
-func EnvIn(env, checkout, dir string) string {
-	if env != NixDevelop || dir == "" || checkout == "" || hasFlake(dir) || !hasFlake(checkout) {
+//
+// And a `nix develop` is made to keep what it builds (ADR 0042): run without
+// --profile it registers no GC root, so the shell lasts only while a running
+// process holds it, and a collection deletes the shell of every repo with no
+// session open. It is given dir's profile under roots — dir, the checkout the
+// session stands in, because that is what a profile is kept for and what the
+// sweep reads back — unless it names one of its own, and nothing else is
+// changed. The profile goes on the record with the rest of the prefix, so
+// resume and attach run the same one: dir is the record's worktree, which a
+// resume puts back at the same path.
+func EnvIn(env, checkout, dir, roots string) string {
+	return gcroot.Keep(envFrom(env, checkout, dir), roots, dir)
+}
+
+// envFrom is EnvIn's first half: env made to find its flake from dir. A
+// profile already in env is set aside while it is read and kept, because a
+// record launched with one is still the bare NixDevelop when it is resumed into
+// a worktree that has lost its flake.
+func envFrom(env, checkout, dir string) string {
+	bare, profile := gcroot.Cut(env)
+	if bare != NixDevelop || dir == "" || checkout == "" || hasFlake(dir) || !hasFlake(checkout) {
 		return env
 	}
 	ref := checkout
 	if strings.ContainsAny(ref, " \t\n") {
 		ref = (&url.URL{Scheme: "git+file", Path: checkout}).String()
 	}
-	return "nix develop " + ref + " --no-write-lock-file --command"
+	return gcroot.With("nix develop "+ref+" --no-write-lock-file --command", profile)
 }
 
 // GCRootsFor is the directory a repo's dev shells are kept in as nix GC roots:

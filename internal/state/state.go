@@ -140,6 +140,8 @@ type Dispatch struct {
 	// the session sees the repo's own binaries — repos.NixDevelop for a flake
 	// repo, the same naming the checkout's flake where the worktree has none
 	// (repos.EnvIn), a [session_env] entry as written, empty everywhere else.
+	// A `nix develop` also carries the --profile its shell is kept under as a
+	// GC root (internal/gcroot), so resume and attach keep the same one.
 	//
 	// Recorded for the same reason: a dispatch launched before nix was on the
 	// machine, resumed after it arrived, would otherwise come back in a
