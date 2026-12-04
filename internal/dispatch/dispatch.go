@@ -15,6 +15,7 @@ import (
 	"claude-dispatcher/internal/account"
 	"claude-dispatcher/internal/cause"
 	"claude-dispatcher/internal/config"
+	"claude-dispatcher/internal/gcroot"
 	"claude-dispatcher/internal/repos"
 	"claude-dispatcher/internal/state"
 	"claude-dispatcher/internal/supervisor"
@@ -199,6 +200,11 @@ func Launch(r repos.Repo, feature, prompt string, mode Mode, model Model, root R
 	// the session's window open after claude exits so it stays available for
 	// inspection instead of vanishing.
 	cmd := launchCommand(d.ID, promptPath, d.PaneShell, mode, model, d.ConfigDir)
+	// A launch keeps a dev shell as a GC root (repos.EnvIn), so it is also
+	// where the roots of checkouts that have gone are let go of (ADR 0042): a
+	// worktree removed by hand, by the human's own tooling or before roots
+	// were kept leaves one holding a shell nothing will open again.
+	gcroot.Sweep(r.GCRoots)
 	if err := newSession(SessionOf(d), worktree, cmd, d.EnvCommand); err != nil {
 		return d, failLaunch(d, err)
 	}
@@ -757,7 +763,21 @@ func reusedRootErr(branch string, root Root) error {
 // It reports whether the worktree is gone, not whether this call removed it:
 // an absent path (never had a worktree, or already cleaned up) is "gone", so
 // callers can report "kept" on false without special-casing.
-func CleanupWorktree(repoPath, worktreePath string) bool {
+//
+// Once it is gone, the dev shell env kept for it as a GC root goes too (ADR
+// 0042): the shell is now one nothing will open again, and the human's next
+// garbage collection should be able to have it. A kept worktree keeps its root.
+func CleanupWorktree(repoPath, worktreePath, env string) bool {
+	if !removeWorktree(repoPath, worktreePath) {
+		return false
+	}
+	gcroot.Forget(env)
+	return true
+}
+
+// removeWorktree is CleanupWorktree's git half: the worktree removed if git
+// will remove it, reporting whether it is gone.
+func removeWorktree(repoPath, worktreePath string) bool {
 	if worktreePath == "" {
 		return true
 	}

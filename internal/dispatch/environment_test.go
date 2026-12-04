@@ -3,6 +3,8 @@
 package dispatch
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -132,6 +134,83 @@ func TestResumeKeepsTheProfileTheRecordNames(t *testing.T) {
 	}
 	if s.started.env != elsewhere || kept.EnvCommand != elsewhere {
 		t.Errorf("resumed under %q (record %q), want the profile it was launched with: %q", s.started.env, kept.EnvCommand, elsewhere)
+	}
+}
+
+// keptShell lays out checkout's dev shell under roots the way nix develop
+// --profile leaves it — a generation, and the profile pointing at it — and
+// returns the env that keeps it and the folder it sits in.
+func keptShell(t *testing.T, roots, checkout string) (env, dir string) {
+	t.Helper()
+	profile := gcroot.Profile(roots, checkout)
+	if profile == "" {
+		t.Fatalf("no profile for %q", checkout)
+	}
+	dir = filepath.Dir(profile)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/nix/store/fake-env", filepath.Join(dir, "profile-1-link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("profile-1-link", profile); err != nil {
+		t.Fatal(err)
+	}
+	return gcroot.With(repos.NixDevelop, profile), dir
+}
+
+// A launch makes a root, and lets go of the roots of checkouts that have gone
+// since — removed by hand, by the human's own tooling, or before roots were
+// kept — while a live checkout's stays.
+func TestLaunchSweepsTheRootsOfCheckoutsThatHaveGone(t *testing.T) {
+	t.Setenv("CLAUDE_DISPATCHER_STATE", t.TempDir())
+	repo := initRepo(t)
+	roots := t.TempDir()
+	_, alive := keptShell(t, roots, t.TempDir())
+	_, gone := keptShell(t, roots, filepath.Join(t.TempDir(), "removed-by-hand"))
+	stubLaunch(t)
+
+	r := repos.Repo{Name: "playerpulse", Path: repo, Env: repos.NixDevelop, GCRoots: roots}
+	if _, err := Launch(r, "login fix", "fix it", ModeAuto, DefaultModel, DefaultRoot, false, ownAccount); err != nil {
+		t.Fatalf("Launch: %v", err)
+	}
+	if _, err := os.Lstat(gone); !os.IsNotExist(err) {
+		t.Errorf("the root of a checkout that has gone is still there: %v", err)
+	}
+	if _, err := os.Lstat(alive); err != nil {
+		t.Errorf("a live checkout's root was swept: %v", err)
+	}
+}
+
+// Removing a worktree lets go of its dev shell, so the human's next garbage
+// collection can have it; a worktree that is kept keeps its root.
+func TestAWorktreeThatGoesTakesItsDevShellWithIt(t *testing.T) {
+	repo := initRepo(t)
+	roots := t.TempDir()
+	wt := filepath.Join(t.TempDir(), "feat")
+	if _, err := ensureWorktree(repo, wt, "feature/feat", DefaultRoot); err != nil {
+		t.Fatal(err)
+	}
+	env, root := keptShell(t, roots, wt)
+
+	if err := os.WriteFile(filepath.Join(wt, "wip.txt"), []byte("wip"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if CleanupWorktree(repo, wt, env) {
+		t.Fatal("dirty worktree must not be removed")
+	}
+	if _, err := os.Lstat(root); err != nil {
+		t.Errorf("a kept worktree lost its root: %v", err)
+	}
+
+	if err := os.Remove(filepath.Join(wt, "wip.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if !CleanupWorktree(repo, wt, env) {
+		t.Fatal("clean worktree should be removed")
+	}
+	if _, err := os.Lstat(root); !os.IsNotExist(err) {
+		t.Errorf("the removed worktree's root is still there: %v", err)
 	}
 }
 

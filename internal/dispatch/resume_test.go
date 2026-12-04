@@ -167,7 +167,7 @@ func TestResumeRebuildsAReclaimedWorktree(t *testing.T) {
 	stubSessions(t, sup)
 
 	d := finished(t, repo)
-	if !CleanupWorktree(d.RepoPath, d.WorktreePath) {
+	if !CleanupWorktree(d.RepoPath, d.WorktreePath, d.EnvCommand) {
 		t.Fatal("the fixture worktree should have been clean enough to remove")
 	}
 	if _, _, err := Resume(d, ""); err != nil {
