@@ -88,6 +88,31 @@ func TestSessionEnvOverrideIncludingOff(t *testing.T) {
 	}
 }
 
+// Dev shells are kept in the state directory's own gcroots/ unless config
+// names another folder — one the human's own tooling keeps its roots in, so
+// that a checkout opened both ways is one root.
+func TestGCRootsAreTheStateDirectorysUnlessConfigNamesAnother(t *testing.T) {
+	stateDir := t.TempDir()
+	t.Setenv("CLAUDE_DISPATCHER_STATE", stateDir)
+	t.Setenv("HOME", t.TempDir())
+	home, _ := os.UserHomeDir()
+
+	for _, tc := range []struct {
+		name string
+		cfg  *config.Config
+		want string
+	}{
+		{"no config", nil, filepath.Join(stateDir, "gcroots")},
+		{"unset", &config.Config{}, filepath.Join(stateDir, "gcroots")},
+		{"named", &config.Config{GCRoots: "~/.local/state/shells/gcroots"}, filepath.Join(home, ".local/state/shells/gcroots")},
+		{"not absolute", &config.Config{GCRoots: "gcroots"}, filepath.Join(stateDir, "gcroots")},
+	} {
+		if got := GCRootsFor(tc.cfg); got != tc.want {
+			t.Errorf("%s: GCRootsFor = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 func withNix(t *testing.T, present bool) {
 	t.Helper()
 	prev := nixAvailable

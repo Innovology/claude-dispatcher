@@ -19,6 +19,7 @@ import (
 	"sync"
 
 	"claude-dispatcher/internal/config"
+	"claude-dispatcher/internal/state"
 )
 
 // NixDevelop is the command a flake repo's sessions are launched under.
@@ -99,6 +100,20 @@ func EnvIn(env, checkout, dir string) string {
 		ref = (&url.URL{Scheme: "git+file", Path: checkout}).String()
 	}
 	return "nix develop " + ref + " --no-write-lock-file --command"
+}
+
+// GCRootsFor is the directory a repo's dev shells are kept in as nix GC roots:
+// config's gc_roots, else the state directory's own.
+//
+// It is one directory for every repo rather than a table, because what is
+// kept there is keyed by checkout, and a checkout's path already says which
+// repo it is. It is a setting at all so that it can be a folder the human's
+// own tooling keeps its roots in too (see config.Config.GCRoots).
+func GCRootsFor(cfg *config.Config) string {
+	if p := cfg.GCRootsPath(); p != "" {
+		return p
+	}
+	return state.GCRootsDir()
 }
 
 // shellFor is the interactive shell a dispatch pane drops to once claude

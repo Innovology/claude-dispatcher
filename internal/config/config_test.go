@@ -205,6 +205,7 @@ func TestEverySettingTheCockpitWritesSurvivesItsOwnSave(t *testing.T) {
 		Theme:        "light",
 		Worktrees:    "project",
 		BranchPrefix: &none,
+		GCRoots:      "~/.local/state/shells/gcroots",
 		Keys:         map[string]string{"products.new": "N", "search.next": "n"},
 		Checkouts:    map[string]string{"shop-api": "/src/shop-api/dev"},
 		Sockets:      map[string]string{"shop-api": "shop"},
@@ -221,8 +222,8 @@ func TestEverySettingTheCockpitWritesSurvivesItsOwnSave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.Theme != "light" || out.Worktrees != "project" {
-		t.Errorf("theme = %q, worktrees = %q", out.Theme, out.Worktrees)
+	if out.Theme != "light" || out.Worktrees != "project" || out.GCRoots != in.GCRoots {
+		t.Errorf("theme = %q, worktrees = %q, gc_roots = %q", out.Theme, out.Worktrees, out.GCRoots)
 	}
 	if out.BranchPrefix == nil || *out.BranchPrefix != "" {
 		t.Errorf("an empty branch_prefix came back as %v — empty means no prefix, unset means feature/", out.BranchPrefix)

@@ -705,6 +705,11 @@ func DispatchesDir() string { return filepath.Join(Dir(), "dispatches") }
 // WorktreesDir holds per-dispatch git worktrees, worktrees/<repo>/<slug>.
 func WorktreesDir() string { return filepath.Join(Dir(), "worktrees") }
 
+// GCRootsDir is where each checkout's dev shell is kept as a nix GC root,
+// gcroots/<checkout path, every "/" as "%">/profile, unless config names
+// another directory (gc_roots). See internal/gcroot.
+func GCRootsDir() string { return filepath.Join(Dir(), "gcroots") }
+
 // PromptsDir holds the prompt each dispatch was launched with, one file per
 // dispatch. The file is the transport, not a copy: the launch command reads it
 // rather than carrying the prompt inside itself, because the command is one
