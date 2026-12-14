@@ -181,6 +181,8 @@ type Dispatch struct {
 	// the session sees the repo's own binaries — repos.NixDevelop for a flake
 	// repo, the same naming the checkout's flake where the worktree has none
 	// (repos.EnvIn), a [session_env] entry as written, empty everywhere else.
+	// A `nix develop` also carries the --profile its shell is kept under as a
+	// GC root (internal/gcroot), so resume and attach keep the same one.
 	//
 	// Recorded for the same reason: a dispatch launched before nix was on the
 	// machine, resumed after it arrived, would otherwise come back in a
@@ -806,6 +808,11 @@ func WorktreesDir() string { return filepath.Join(Dir(), "worktrees") }
 // directory its session runs in, with nothing in it but its brief. It is not
 // a checkout — the session reads the product's own (see dispatch.Scope).
 func BranchlessDir() string { return filepath.Join(Dir(), "branchless") }
+
+// GCRootsDir is where each checkout's dev shell is kept as a nix GC root,
+// gcroots/<checkout path, every "/" as "%">/profile, unless config names
+// another directory (gc_roots). See internal/gcroot.
+func GCRootsDir() string { return filepath.Join(Dir(), "gcroots") }
 
 // PromptsDir holds the prompt each dispatch was launched with, one file per
 // dispatch. The file is the transport, not a copy: the launch command reads it

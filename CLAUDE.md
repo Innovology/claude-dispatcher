@@ -328,6 +328,37 @@
   their product already, so a product's sessions list across as many servers as
   it has repos. Full record:
   `docs/adr/0014-a-dispatch-runs-in-its-repos-environment.md`.
+- **A dev shell is a GC root, kept per checkout.** The `nix develop` that
+  wraps a flake repo's tmux client exits the moment tmux returns, and run
+  without `--profile` it registers no root: the shell lasted only while a
+  running pane referenced it. Measured on the NixOS machine (2026-12-04): 78
+  GB of a 140 GiB store held that way and no other, every collection deleting
+  the shells of repos with no session open, and the next dispatch downloading
+  them again (20+ GB for player-app's Android SDK alone). `repos.EnvIn` gives
+  a `nix develop` env `--profile <roots>/<checkout>/profile`, the checkout
+  being the directory the session stands in — the worktree, whichever flake
+  it reads, because a branch may change its own toolchain — named as its
+  absolute path with every `/` as `%`. That is the layout the human's own
+  helper keeps (`ndt`), so config's **`gc_roots`** can point both at one
+  folder; unset is `gcroots/` in the state directory, and it must be absolute
+  or `~`, since nix reads a relative profile from inside the worktree. A
+  `[session_env]` gets one only when it is `nix develop` naming no profile;
+  anything else is passed as written. The profile rides the record in
+  `EnvCommand`, so resume and attach run the same one; `EnvIn` sets it aside
+  to recognise the bare default, so a resumed worktree that lost its flake
+  still gets the checkout's named; a record from before this gets one on its
+  next resume, where config keeps them now. tmux **tends** it on each side
+  of the client (`gcroot.Tend`): the folder made before, because nix will
+  not; generations older than the current one dropped after, because a shell
+  that changed leaves the old one rooted — a newer one is kept, since nix
+  writes the link before it switches. **Roots do not outlive their
+  checkouts**: `x` and a tidy forget the root of the worktree they removed,
+  and every launch sweeps folders whose checkout has gone. **Nothing outside
+  the layout is removed**: a folder goes only when its name decodes to a path
+  the filesystem says does not exist and it holds only a profile and its
+  generations; a path holding a `%` (it would decode to another) or
+  whitespace (the prefix cannot carry it) is not rooted at all. Full record:
+  `docs/adr/0042-a-dev-shell-is-a-gc-root.md`.
 - **The sessions you started yourself.** A repo dispatches onto its own server
   (above), and a human who works that way has servers of their own on the same
   machine — one per project, started by hand long before any dispatcher. That is
@@ -1613,6 +1644,8 @@
   `branchless/<slug>-<id>/`, a branchless dispatch's folder, and `locks/`, one
   per record ever resumed (`TryLock`, ADR 0035), under
   `~/.local/state/claude-dispatcher/` (override: `CLAUDE_DISPATCHER_STATE`).
+  `gcroots/` there is where dev shells are kept unless config's `gc_roots`
+  names another folder.
 - `internal/keymap` — every action the cockpit has (id, scope, default key,
   help line), `[keys]` overrides, and the collision rules. `?` is built from it.
 - `internal/fuzzy` — `/` search, wrapping fzf's own matcher in process; returns
@@ -1625,6 +1658,10 @@
   caller with a path and no portfolio. `env.go` is the other half of what a repo
   is for a dispatch: the tmux server its sessions live on and the command
   they are launched under, both resolved rather than typed.
+- `internal/gcroot` — a dispatch's dev shell kept as a nix GC root: the
+  `--profile` a `nix develop` env is given, one folder per checkout (its path
+  with `/` as `%`), its old generations dropped, and the roots of checkouts
+  that have gone swept — never anything outside that layout (ADR 0042).
 - `internal/appearance` — whether the OS is set light or dark, asked (never
   subscribed to) through the platform's own command. The cockpit's
   `theme.go` polls it and pairs it with the terminal's 2031 reports.

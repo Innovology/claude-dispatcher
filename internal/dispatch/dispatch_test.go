@@ -210,7 +210,7 @@ func TestCleanupWorktree(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(wt, "wip.txt"), []byte("wip"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if CleanupWorktree(repo, wt) {
+	if CleanupWorktree(repo, wt, "") {
 		t.Fatal("dirty worktree must not be removed")
 	}
 	if _, err := os.Stat(wt); err != nil {
@@ -220,7 +220,7 @@ func TestCleanupWorktree(t *testing.T) {
 	if err := os.Remove(filepath.Join(wt, "wip.txt")); err != nil {
 		t.Fatal(err)
 	}
-	if !CleanupWorktree(repo, wt) {
+	if !CleanupWorktree(repo, wt, "") {
 		t.Fatal("clean worktree should be removed")
 	}
 	if _, err := os.Stat(wt); !os.IsNotExist(err) {
@@ -228,10 +228,10 @@ func TestCleanupWorktree(t *testing.T) {
 	}
 	// "Gone" is the contract, so a second call and a dispatch that never had
 	// a worktree both report gone rather than a spurious "kept".
-	if !CleanupWorktree(repo, wt) {
+	if !CleanupWorktree(repo, wt, "") {
 		t.Error("an already-removed worktree should report gone")
 	}
-	if !CleanupWorktree(repo, "") {
+	if !CleanupWorktree(repo, "", "") {
 		t.Error("a dispatch with no worktree should report gone")
 	}
 }
@@ -248,7 +248,7 @@ func TestCleanupWorktreeKeepsCommitsOnlyItsDetachedHeadHolds(t *testing.T) {
 	gitIn(t, repo, "worktree", "add", "--detach", wt, "main")
 	gitIn(t, wt, "commit", "--allow-empty", "-m", "found it")
 
-	if CleanupWorktree(repo, wt) {
+	if CleanupWorktree(repo, wt, "") {
 		t.Fatal("removed a worktree whose detached HEAD is the only thing holding a commit")
 	}
 	if _, err := os.Stat(wt); err != nil {
@@ -258,7 +258,7 @@ func TestCleanupWorktreeKeepsCommitsOnlyItsDetachedHeadHolds(t *testing.T) {
 	// Once a branch holds the commit the HEAD is no longer its only copy, and
 	// the clean worktree goes as any other does.
 	gitIn(t, repo, "branch", "keep", gitIn(t, wt, "rev-parse", "HEAD"))
-	if !CleanupWorktree(repo, wt) {
+	if !CleanupWorktree(repo, wt, "") {
 		t.Error("a clean detached worktree whose commits a branch holds should be removed")
 	}
 
@@ -266,7 +266,7 @@ func TestCleanupWorktreeKeepsCommitsOnlyItsDetachedHeadHolds(t *testing.T) {
 	// HEAD is a commit main already has.
 	fresh := filepath.Join(t.TempDir(), "fresh")
 	gitIn(t, repo, "worktree", "add", "--detach", fresh, "main")
-	if !CleanupWorktree(repo, fresh) {
+	if !CleanupWorktree(repo, fresh, "") {
 		t.Error("a clean detached worktree at a commit main holds should be removed")
 	}
 }

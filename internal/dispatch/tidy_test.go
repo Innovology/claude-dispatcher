@@ -115,6 +115,36 @@ func TestTidyRemovesAFinishedCleanWorktreeWithItsNodeModules(t *testing.T) {
 	}
 }
 
+// A tidy is asked for to free the disk, and a removed worktree's dev shell,
+// still rooted, is disk the next collection could not have: it goes with the
+// worktree. A worktree the tidy keeps — stripped of its node_modules, its work
+// left — keeps its root.
+func TestTidyLetsGoOfARemovedWorktreesDevShell(t *testing.T) {
+	f := newTidyFixture(t)
+	roots := t.TempDir()
+	done, wt := f.dispatcher("done-one", state.StatusDone)
+	var doneRoot, dirtyRoot string
+	done.EnvCommand, doneRoot = keptShell(t, roots, wt)
+	dirty, dirtyWT := f.dispatcher("dirty-one", state.StatusDone)
+	dirty.EnvCommand, dirtyRoot = keptShell(t, roots, dirtyWT)
+	writeFile(t, filepath.Join(dirtyWT, "wip.txt"), "work")
+	saveAll(t, done, dirty)
+
+	got := Tidy(PlanTidy(state.LoadAll()))
+	if it := planFor(got, wt); it == nil || it.Action != TidyRemove {
+		t.Fatalf("tidy = %+v, want removed", it)
+	}
+	if it := planFor(got, dirtyWT); it == nil || it.Action != TidyStrip {
+		t.Fatalf("tidy = %+v, want stripped and kept", it)
+	}
+	if _, err := os.Lstat(doneRoot); !os.IsNotExist(err) {
+		t.Errorf("the removed worktree's dev shell is still rooted: %v", err)
+	}
+	if _, err := os.Lstat(dirtyRoot); err != nil {
+		t.Errorf("a worktree the tidy kept lost its dev shell's root: %v", err)
+	}
+}
+
 // Uncommitted work is never taken. What is taken is what an install rebuilds:
 // every ignored node_modules, a workspace's as well as the root's — and not a
 // node_modules folder the repo actually tracks files in.

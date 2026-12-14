@@ -381,6 +381,81 @@ func TestTheEnvironmentPrefixStandsInTheSession(t *testing.T) {
 	}
 }
 
+// A `nix develop` that keeps its shell as a GC root needs the profile's folder
+// to exist before it runs — nix will not make it — and leaves the generation
+// it replaced rooted when the shell changed. NewSession tends both sides, and
+// AttachCmd the side before. The `nix` here is a script that does what nix
+// develop --profile does to the profile and records whether its folder was
+// there, so the test is about the profile and not about nix.
+func TestTheProfileIsTendedAroundTheClient(t *testing.T) {
+	if !Available() {
+		t.Skip("tmux not installed")
+	}
+	tmp := t.TempDir()
+	worktree := filepath.Join(tmp, "worktree")
+	if err := os.Mkdir(worktree, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(tmp, "bin")
+	if err := os.Mkdir(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(tmp, "folder-was-there")
+	script := `#!/bin/sh
+shift
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --profile) profile=$2; shift 2 ;;
+    --command) shift; break ;;
+    *) shift ;;
+  esac
+done
+dir=$(dirname "$profile")
+[ -d "$dir" ] && echo yes >> ` + marker + `
+n=1
+while [ -e "$dir/profile-$n-link" ] || [ -L "$dir/profile-$n-link" ]; do n=$((n+1)); done
+ln -s /nix/store/fake-$n-env "$dir/profile-$n-link"
+ln -sfn "profile-$n-link" "$profile"
+exec "$@"
+`
+	if err := os.WriteFile(filepath.Join(bin, "nix"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	roots := filepath.Join(tmp, "gcroots")
+	profile := filepath.Join(roots, strings.ReplaceAll(worktree, "/", "%"), "profile")
+	env := filepath.Join(bin, "nix") + " develop --profile " + profile + " --no-write-lock-file --command"
+
+	srv := Server{Socket: "disp-test-gcroot-" + itoa(os.Getpid())}
+	t.Cleanup(func() { _ = srv.cmd("kill-server").Run() })
+	for _, name := range []string{"first", "second"} {
+		if err := srv.NewSession(name, worktree, "sleep 30", env); err != nil {
+			t.Fatalf("NewSession %s: %v", name, err)
+		}
+	}
+	if b, _ := os.ReadFile(marker); string(b) != "yes\nyes\n" {
+		t.Errorf("the profile's folder was there for %q of two runs", b)
+	}
+	entries, err := os.ReadDir(filepath.Dir(profile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var left []string
+	for _, e := range entries {
+		left = append(left, e.Name())
+	}
+	if want := []string{"profile", "profile-2-link"}; !reflect.DeepEqual(left, want) {
+		t.Errorf("after two runs the profile's folder holds %v, want %v: the replaced generation stays rooted", left, want)
+	}
+
+	if err := os.RemoveAll(roots); err != nil {
+		t.Fatal(err)
+	}
+	_ = srv.AttachCmd("first", env)
+	if fi, err := os.Stat(filepath.Dir(profile)); err != nil || !fi.IsDir() {
+		t.Errorf("attach did not ready the profile's folder: %v", err)
+	}
+}
+
 func TestASessionListIsReadWholeNameAndPath(t *testing.T) {
 	got := parseSessionList("disp-app-2\t/src/app-2\ndisp-app\t/src/app \r\n\nnot-a-row\n")
 	want := []SessionInfo{{Name: "disp-app-2", Path: "/src/app-2"}, {Name: "disp-app", Path: "/src/app"}}

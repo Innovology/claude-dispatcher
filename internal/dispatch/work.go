@@ -119,7 +119,7 @@ func TakeBranch(d *state.Dispatch, r repos.Repo, name string, root Root) (string
 	// have taken a branch, or the session may have ended.
 	if err := canTake(cur); err != nil {
 		if cut {
-			CleanupWorktree(r.Path, path)
+			CleanupWorktree(r.Path, path, "")
 		}
 		return "", err
 	}

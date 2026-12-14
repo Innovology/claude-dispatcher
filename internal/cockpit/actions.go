@@ -141,7 +141,7 @@ func killCmd(features []string) tea.Cmd {
 			// An adopted dispatcher's directory is the human's own checkout,
 			// which existed before the record and outlives it. OwnsWorktree is
 			// the only thing standing between `x` and somebody's working copy.
-			if p := rec.RemovableCheckout(); p != "" && !dispatchpkg.CleanupWorktree(rec.RepoPath, p) {
+			if p := rec.RemovableCheckout(); p != "" && !dispatchpkg.CleanupWorktree(rec.RepoPath, p, rec.EnvCommand) {
 				kept++
 			}
 			n++

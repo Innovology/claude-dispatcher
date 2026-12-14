@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"claude-dispatcher/internal/gcroot"
 	"claude-dispatcher/internal/state"
 )
 
@@ -329,6 +330,12 @@ func Tidy(plan []TidyItem) []TidyItem {
 				it.Reason = it.Err
 			} else {
 				_ = exec.Command("git", "-C", repo, "worktree", "prune").Run()
+				// Its dev shell goes with it (ADR 0042). A tidy is asked for
+				// to free the disk, and a shell still rooted is disk the next
+				// collection cannot have.
+				for _, d := range o.recs {
+					gcroot.Forget(d.EnvCommand)
+				}
 				auditTidy(it, "worktree removed")
 			}
 		case TidyStrip:

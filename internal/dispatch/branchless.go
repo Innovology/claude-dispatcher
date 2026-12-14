@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"claude-dispatcher/internal/account"
+	"claude-dispatcher/internal/gcroot"
 	"claude-dispatcher/internal/repos"
 	"claude-dispatcher/internal/state"
 	"claude-dispatcher/internal/supervisor"
@@ -322,7 +323,8 @@ func LaunchBranchless(s Scope, feature, prompt string, mode Mode, model Model, f
 	var env, shell, repoName, repoPath string
 	if r := s.focusRepo(); r != nil {
 		socket, shell, repoName, repoPath = r.Socket, r.Shell, r.Name, r.Path
-		env = repos.EnvIn(r.Env, r.Path, home)
+		env = repos.EnvIn(r.Env, r.Path, home, r.GCRoots)
+		gcroot.Sweep(r.GCRoots) // as Launch does (ADR 0042)
 	}
 	d = &state.Dispatch{
 		ID:           id,

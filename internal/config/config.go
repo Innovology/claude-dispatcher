@@ -181,6 +181,20 @@ type Config struct {
 	// makes a dispatch indistinguishable from a worktree the human cut by
 	// hand, which on such a machine is the point.
 	BranchPrefix *string `toml:"branch_prefix,omitempty"`
+	// GCRoots is the directory a dispatch's dev shell is kept in as a nix GC
+	// root: one folder per checkout, named for its path with every "/" as
+	// "%", holding the profile `nix develop --profile` records. Unset is the
+	// state directory's own (gcroots/, beside worktrees/).
+	//
+	// It is a setting so the folder can be shared: a human whose own helper
+	// keeps its `nix develop` shells the same way points this at that
+	// directory, and a checkout opened both ways is one root rather than two,
+	// swept by whichever notices first that its checkout has gone.
+	//
+	// An absolute path, or one starting with ~. Anything else is ignored for
+	// the default, because nix reads a relative profile from where the client
+	// stands, which is the dispatch's worktree.
+	GCRoots string `toml:"gc_roots,omitempty"`
 	// RecapKeyword is what the human types to a product's steward on coming
 	// back, to be asked everything it saved for them while they were away:
 	// each choice as a menu, the rest with the context someone gone for hours
@@ -327,6 +341,19 @@ func (c *Config) WorktreesBesideProject() bool {
 	return c != nil && strings.EqualFold(strings.TrimSpace(c.Worktrees), "project")
 }
 
+// GCRootsPath is GCRoots with ~ expanded, or "" when none is named or the one
+// named is not an absolute path.
+func (c *Config) GCRootsPath() string {
+	if c == nil {
+		return ""
+	}
+	p := ExpandHome(strings.TrimSpace(c.GCRoots))
+	if !filepath.IsAbs(p) {
+		return ""
+	}
+	return filepath.Clean(p)
+}
+
 // AppearancePath is AppearanceFile with ~ expanded, or "" when none is named.
 func (c *Config) AppearancePath() string {
 	if c == nil {
@@ -460,6 +487,16 @@ func Save(c *Config) error {
 		b.WriteString("# branch_prefix = \"\"\n")
 	} else {
 		fmt.Fprintf(&b, "branch_prefix = %q\n", *c.BranchPrefix)
+	}
+	b.WriteString("# Where a session's `nix develop` shell is kept as a GC root, so garbage\n")
+	b.WriteString("# collection does not delete it while its checkout is there: one folder per\n")
+	b.WriteString("# checkout, its path with every / as %. Unset is gcroots/ in the state\n")
+	b.WriteString("# directory. Point it at the folder your own `nix develop --profile` helper\n")
+	b.WriteString("# keeps, laid out the same way, to share one root per checkout. Absolute or ~.\n")
+	if c.GCRoots == "" {
+		b.WriteString("# gc_roots = \"~/.local/state/dev-shells/gcroots\"\n")
+	} else {
+		fmt.Fprintf(&b, "gc_roots = %q\n", c.GCRoots)
 	}
 	b.WriteString("# What you type to a product's steward when you come back, to be asked every\n")
 	b.WriteString("# question it saved while you were away. Unset is \"recap\". Edit in-app with `,`.\n")

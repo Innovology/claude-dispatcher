@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"claude-dispatcher/internal/config"
+	"claude-dispatcher/internal/gcroot"
 )
 
 // The socket a repo's sessions live on defaults to the repo's own name, so that
@@ -88,6 +89,31 @@ func TestSessionEnvOverrideIncludingOff(t *testing.T) {
 	}
 }
 
+// Dev shells are kept in the state directory's own gcroots/ unless config
+// names another folder — one the human's own tooling keeps its roots in, so
+// that a checkout opened both ways is one root.
+func TestGCRootsAreTheStateDirectorysUnlessConfigNamesAnother(t *testing.T) {
+	stateDir := t.TempDir()
+	t.Setenv("CLAUDE_DISPATCHER_STATE", stateDir)
+	t.Setenv("HOME", t.TempDir())
+	home, _ := os.UserHomeDir()
+
+	for _, tc := range []struct {
+		name string
+		cfg  *config.Config
+		want string
+	}{
+		{"no config", nil, filepath.Join(stateDir, "gcroots")},
+		{"unset", &config.Config{}, filepath.Join(stateDir, "gcroots")},
+		{"named", &config.Config{GCRoots: "~/.local/state/shells/gcroots"}, filepath.Join(home, ".local/state/shells/gcroots")},
+		{"not absolute", &config.Config{GCRoots: "gcroots"}, filepath.Join(stateDir, "gcroots")},
+	} {
+		if got := GCRootsFor(tc.cfg); got != tc.want {
+			t.Errorf("%s: GCRootsFor = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 func withNix(t *testing.T, present bool) {
 	t.Helper()
 	prev := nixAvailable
@@ -110,14 +136,14 @@ func TestEnvInNamesTheCheckoutsFlakeWhereTheWorktreeHasNone(t *testing.T) {
 	checkout, worktree := t.TempDir(), t.TempDir()
 	flake(checkout)
 
-	if got, want := EnvIn(NixDevelop, checkout, worktree), "nix develop "+checkout+" --no-write-lock-file --command"; got != want {
+	if got, want := EnvIn(NixDevelop, checkout, worktree, ""), "nix develop "+checkout+" --no-write-lock-file --command"; got != want {
 		t.Errorf("EnvIn(no flake in the worktree) = %q, want %q", got, want)
 	}
 	flake(worktree)
-	if got := EnvIn(NixDevelop, checkout, worktree); got != NixDevelop {
+	if got := EnvIn(NixDevelop, checkout, worktree, ""); got != NixDevelop {
 		t.Errorf("EnvIn(the worktree's own flake) = %q, want it searched for where it stands", got)
 	}
-	if got := EnvIn("devbox run --", checkout, t.TempDir()); got != "devbox run --" {
+	if got := EnvIn("devbox run --", checkout, t.TempDir(), ""); got != "devbox run --" {
 		t.Errorf("an explicit [session_env] was rewritten: %q", got)
 	}
 
@@ -128,9 +154,63 @@ func TestEnvInNamesTheCheckoutsFlakeWhereTheWorktreeHasNone(t *testing.T) {
 		t.Fatal(err)
 	}
 	flake(spaced)
-	got := EnvIn(NixDevelop, spaced, t.TempDir())
+	got := EnvIn(NixDevelop, spaced, t.TempDir(), "")
 	if len(strings.Fields(got)) != 5 || !strings.Contains(got, "git+file://") || !strings.Contains(got, "my%20repo") {
 		t.Errorf("EnvIn(spaced checkout) = %q", got)
+	}
+}
+
+// A `nix develop` keeps the shell it builds as a GC root of the checkout it
+// stands in — the worktree, whichever flake it reads — and anything else is
+// passed as written. The profile is the worktree's, so a record carrying it
+// names the same one on every resume and attach, and a resume into a worktree
+// that has lost its flake still gets the checkout's named.
+func TestEnvInKeepsTheShellOfTheCheckoutItStandsIn(t *testing.T) {
+	flake := func(dir string) {
+		if err := os.WriteFile(filepath.Join(dir, "flake.nix"), []byte("{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	roots, checkout := t.TempDir(), t.TempDir()
+	flake(checkout)
+	withFlake, without := t.TempDir(), t.TempDir()
+	flake(withFlake)
+	profile := func(dir string) string { return gcroot.Profile(roots, dir) }
+
+	for _, tc := range []struct{ name, env, dir, want string }{
+		{"the default, with the worktree's own flake",
+			NixDevelop, withFlake,
+			"nix develop --profile " + profile(withFlake) + " --no-write-lock-file --command"},
+		{"the checkout's flake named outright",
+			NixDevelop, without,
+			"nix develop --profile " + profile(without) + " " + checkout + " --no-write-lock-file --command"},
+		{"a [session_env] nix develop naming no profile",
+			"nix develop .#ci --command", withFlake,
+			"nix develop --profile " + profile(withFlake) + " .#ci --command"},
+		{"a [session_env] nix develop naming its own",
+			"nix develop --profile /home/you/.cache/shell --command", withFlake,
+			"nix develop --profile /home/you/.cache/shell --command"},
+		{"a [session_env] that is not nix develop",
+			"devbox run --", without,
+			"devbox run --"},
+		{"a record launched with a profile, resumed where the flake has gone",
+			gcroot.With(NixDevelop, profile(without)), without,
+			"nix develop --profile " + profile(without) + " " + checkout + " --no-write-lock-file --command"},
+	} {
+		if got := EnvIn(tc.env, checkout, tc.dir, roots); got != tc.want {
+			t.Errorf("%s:\n EnvIn(%q)\n  = %q\n want %q", tc.name, tc.env, got, tc.want)
+		}
+	}
+
+	// The record is the profile's account of where it lives: run through
+	// again — a resume, after config has moved the roots — nothing changes.
+	launched := EnvIn(NixDevelop, checkout, without, roots)
+	if again := EnvIn(launched, checkout, without, t.TempDir()); again != launched {
+		t.Errorf("a resume moved the profile:\n %q\n became %q", launched, again)
+	}
+	// No roots, no profile: a Repo nobody resolved launches as it always did.
+	if got := EnvIn(NixDevelop, checkout, withFlake, ""); got != NixDevelop {
+		t.Errorf("EnvIn(no roots) = %q, want %q", got, NixDevelop)
 	}
 }
 

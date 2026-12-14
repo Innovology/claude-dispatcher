@@ -327,7 +327,7 @@ func TestResumingAConversationRebuildsTheCheckoutItCut(t *testing.T) {
 	if err := state.Save(d); err != nil {
 		t.Fatal(err)
 	}
-	if !CleanupWorktree(app.Path, path) {
+	if !CleanupWorktree(app.Path, path, "") {
 		t.Fatal("the clean worktree was not removed")
 	}
 	if _, _, err := Resume(d, ""); err != nil {
