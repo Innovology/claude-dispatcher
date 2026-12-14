@@ -24,11 +24,19 @@ package dispatch
 // the conversation's own folder, and where two offer one name the first linked
 // keeps it: the checkout the conversation took a branch in, then the repository
 // it is on, then the rest of its product in the order it was given them.
+//
+// Claude reads them once, when the session starts — a link made mid-session is
+// not offered until the next — so they are made again at every launch and
+// resume: a repository's new agent arrives, a removed one goes, and a
+// conversation launched before this was written is given them when it resumes.
 
 import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"claude-dispatcher/internal/repos"
+	"claude-dispatcher/internal/state"
 )
 
 // repoConfigKinds are the folders of a repository's .claude that hold what a
@@ -102,6 +110,21 @@ func linkRepoConfig(home, configDir string, checkouts []string) {
 			}
 		}
 	}
+}
+
+// offeredFrom is where a branchless record's conversation is offered its
+// repositories' agents from, first to last: the checkout it took a branch in,
+// the repository it is on, then the one repository each folder it was given
+// holds (repos.Held), in the order it was given them. Resume has the record and
+// no scope, and this is the scope's order read back off it.
+func offeredFrom(d *state.Dispatch) []string {
+	from := []string{d.Checkout, d.RepoPath}
+	for _, dir := range d.AddDirs {
+		if r, ok := repos.Held(dir); ok {
+			from = append(from, r.Path)
+		}
+	}
+	return from
 }
 
 // trustedIn is a test of whether one of a set of folders is one the human

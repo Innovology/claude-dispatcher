@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"claude-dispatcher/internal/repos"
+	"claude-dispatcher/internal/state"
 )
 
 // writeEntry writes one entry of a checkout's .claude: rel is its path under
@@ -125,5 +126,61 @@ func TestAnUntrustedReposAgentsAreNotOffered(t *testing.T) {
 	}
 	if got := offered(t, d.WorktreePath, "agents/runs-anything.md"); got != "" {
 		t.Errorf("an untrusted repo's agent was offered: %q", got)
+	}
+}
+
+// The conversation that reported it was launched before any of this, so it is
+// resume that has to bring them: read off the record, the checkout it took a
+// branch in first, since that is the repo its work is in now. Every link is
+// made again, so one to an agent its repo has since dropped goes; anything the
+// conversation wrote into its own .claude is its own, and keeps its name.
+func TestResumingAConversationLinksItsReposAgentsAgain(t *testing.T) {
+	t.Setenv("CLAUDE_DISPATCHER_STATE", t.TempDir())
+	stubStart(t)
+	app, appProject := projectRepo(t, "player-app", "pp")
+	ds, dsProject := projectRepo(t, "design-system", "pp")
+	taken := filepath.Join(t.TempDir(), "tokens-fix")
+	writeClaudeConfig(t, map[string]any{
+		app.GitDir: map[string]any{"hasTrustDialogAccepted": true},
+		ds.GitDir:  map[string]any{"hasTrustDialogAccepted": true},
+		taken:      map[string]any{"hasTrustDialogAccepted": true},
+	})
+	writeEntry(t, app.Path, "agents/code-adversary.md", "player-app's adversary")
+	writeEntry(t, app.Path, "agents/design-replicator.md", "player-app's replicator")
+	writeEntry(t, ds.Path, "agents/code-adversary.md", "design-system's adversary on main")
+	writeEntry(t, taken, "agents/code-adversary.md", "design-system's adversary on the branch")
+
+	home := filepath.Join(state.BranchlessDir(), "submit-build")
+	gone := filepath.Join(t.TempDir(), "dropped.md")
+	if err := os.MkdirAll(filepath.Join(home, ".claude", "agents"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(gone, filepath.Join(home, ".claude", "agents", "dropped.md")); err != nil {
+		t.Fatal(err)
+	}
+	writeEntry(t, home, "agents/design-replicator.md", "the conversation's own replicator")
+
+	d := &state.Dispatch{
+		ID: state.NewID(), Feature: "submit build", Slug: "submit-build", Product: "pp", Branchless: true,
+		RepoName: "design-system", RepoPath: ds.Path, Branch: "feature/tokens-fix", Checkout: taken,
+		WorktreePath: home, AddDirs: []string{appProject, dsProject},
+		SessionID: "sess-1", Mode: string(ModeAuto), TmuxSession: "disp-submit-build", Status: state.StatusExited,
+	}
+	if err := state.Save(d); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Resume(d, ""); err != nil {
+		t.Fatalf("Resume: %v", err)
+	}
+	for rel, want := range map[string]string{
+		"agents/code-adversary.md":    "design-system's adversary on the branch",
+		"agents/design-replicator.md": "the conversation's own replicator",
+	} {
+		if got := offered(t, home, rel); got != want {
+			t.Errorf("%s offers %q, want %q", rel, got, want)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(home, ".claude", "agents", "dropped.md")); !os.IsNotExist(err) {
+		t.Errorf("a link to an agent no repo offers any more is still there (%v)", err)
 	}
 }
