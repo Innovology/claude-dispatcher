@@ -98,7 +98,8 @@ func TestTheBriefNamesBothWaysIntoWork(t *testing.T) {
 	t.Cleanup(func() { selfCommand = prev })
 	b := BranchlessBrief(Scope{Product: "pp", Repos: []repos.Repo{{Name: "app", Path: "/src/app"}}}, "talk")
 	for _, want := range []string{"`/opt/cd worktree --repo <repo> <name>`", "`/opt/cd dispatch --repo <repo>",
-		"commit as you go, open the PR", "`dispatched_by`", "do not edit, commit, or switch branches in them"} {
+		"commit as you go, open the PR", "`dispatched_by`", "do not edit, commit, or switch branches in them",
+		"agents, skills and commands (its `.claude/` folder) are offered here too"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("brief lacks %q:\n%s", want, b)
 		}
