@@ -1,4 +1,4 @@
-# 33. A dev shell is a GC root, kept per checkout
+# 42. A dev shell is a GC root, kept per checkout
 
 Date: 2026-12-04
 
