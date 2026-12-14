@@ -96,7 +96,11 @@ and the one it replaced stays rooted until somebody drops it. Every generation
 older than the current one is dropped. One newer than the current is kept: nix
 writes the link before it switches the profile onto it, so a newer link may
 belong to another client part way through. A profile that cannot be read
-prunes nothing.
+prunes nothing. And a profile whose folder cannot be made or written to (a
+`gc_roots` somewhere read-only, or a checkout whose path is longer than a
+folder can be called) is left out of that run: `nix develop --profile` that
+cannot write its profile exits before it runs anything, and a root is not
+worth the session it was kept for.
 
 **Roots do not outlive their checkouts.** Where this tool removes a worktree
 (`x`, through `CleanupWorktree`, and a tidy), it forgets the root that the
@@ -105,13 +109,18 @@ A tidy is asked for to free the disk, and the next thing after one is usually
 a collection, so the shell has to be the collector's at once. Every launch also
 sweeps the roots directory for folders whose checkout no longer exists, which
 covers worktrees removed by hand, by the human's own tooling, or before roots
-were kept.
+were kept. Where `gc_roots` names another directory, the launch sweeps the
+state directory's own as well: records keep the profile they were launched
+with, so the roots kept before `gc_roots` changed stay where they are, and a
+sweep of only the directory configured now would never reach them again.
 
 **Nothing outside the layout is removed.** A folder is swept only when its
 name is one the encoding could have written, its decoded path does not exist
-(an error other than "does not exist", such as a permission or an unmounted
-disk, keeps it), and it holds nothing but `profile` and `profile-N-link`
-symlinks. A file, a folder, or any other name in it means it is not only ours.
+(an error other than "does not exist", such as a permission, keeps it), and it
+holds nothing but `profile` and `profile-N-link` symlinks. A checkout on a
+disk that is not mounted reads as missing, because the folder it is mounted on
+is there and empty, so its root goes, as `git worktree prune` would take its
+worktree. The next session there builds the shell again. A file, a folder, or any other name in it means it is not only ours.
 That is what makes a directory shared with the human's helper safe to sweep
 from both sides.
 
@@ -140,8 +149,10 @@ from both sides.
 - Sessions the human started and attaches to from the product panel (ADR 0015)
   are attached under the repo's env as before, with no profile. Their shells
   belong to whatever started them, and the human's own helper roots its own.
-- Changing `gc_roots` leaves earlier roots where they were. Records still name
-  them, so `x` and a tidy still forget them, but the launch sweep reads only
-  the directory configured now.
+- Changing `gc_roots` leaves earlier roots where they were, and the records
+  that name them go on keeping their shells there. `x` and a tidy still
+  forget them, and the launch sweeps the state directory's folder beside the
+  configured one, so moving off the default strands nothing. A move from one
+  folder of the human's own to another leaves the first to whatever keeps it.
 - Windows has no nix to run, and a path that is not slash-separated is never
   encoded, so nothing there changes.

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -63,6 +64,8 @@ func TestAProfileIsKeptOnlyWhereItCanBe(t *testing.T) {
 		// be passed in it.
 		{"space in the checkout", roots, "/src/my app"},
 		{"space in the roots", "/tmp/my roots", "/src/app"},
+		// The whole path is one folder's name, and a folder's name has a limit.
+		{"a name longer than a folder can be called", roots, "/" + strings.Repeat("a", nameMax)},
 	} {
 		if got := Profile(tc.roots, tc.checkout); got != "" {
 			t.Errorf("%s: Profile = %q, want none", tc.name, got)
@@ -248,6 +251,46 @@ func TestTendReadiesOnlyAProfileInTheLayout(t *testing.T) {
 	Tend("nix develop --profile " + filepath.Join(t.TempDir(), "nowhere", "shell") + " --command")
 	if got := len(names(t, theirs)); got != 3 {
 		t.Errorf("a profile outside the layout was pruned: %d entries left, want 3", got)
+	}
+}
+
+// A root that cannot be kept costs the shell its root, never the session:
+// nix develop --profile that cannot write its profile exits before it runs
+// anything, so where the folder cannot be made or written to, the env Tend
+// hands back names no profile.
+func TestTendLeavesOutAProfileItCannotKeep(t *testing.T) {
+	const bare = "nix develop --no-write-lock-file --command"
+	withProfile := func(p string) string { return With(bare, p) }
+
+	file := filepath.Join(t.TempDir(), "not-a-folder")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := Tend(withProfile(Profile(file, "/src/app"))); got != bare {
+		t.Errorf("roots under a file: Tend = %q, want %q", got, bare)
+	}
+
+	if os.Geteuid() != 0 { // root writes through any mode
+		readOnly := Profile(t.TempDir(), "/src/app")
+		dir := filepath.Dir(readOnly)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(dir, 0o555); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+		if got := Tend(withProfile(readOnly)); got != bare {
+			t.Errorf("a folder that cannot be written to: Tend = %q, want %q", got, bare)
+		}
+	}
+
+	kept := withProfile(Profile(t.TempDir(), "/src/app"))
+	if got := Tend(kept); got != kept {
+		t.Errorf("a profile that can be kept: Tend = %q, want it as it was, %q", got, kept)
+	}
+	if theirs := "nix develop --profile /somewhere/else --command"; Tend(theirs) != theirs {
+		t.Errorf("a profile outside the layout was changed: %q", Tend(theirs))
 	}
 }
 

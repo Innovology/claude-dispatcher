@@ -182,6 +182,33 @@ func TestLaunchSweepsTheRootsOfCheckoutsThatHaveGone(t *testing.T) {
 	}
 }
 
+// A record keeps the profile it was launched with, so changing gc_roots leaves
+// the roots already kept in the state directory's folder. A launch sweeps that
+// folder too, or a checkout removed by hand after the change would keep its
+// shell for good.
+func TestLaunchSweepsTheRootsAChangedGCRootsLeftBehind(t *testing.T) {
+	t.Setenv("CLAUDE_DISPATCHER_STATE", t.TempDir())
+	repo := initRepo(t)
+	before := t.TempDir()
+	prev := stateRoots
+	stateRoots = func() string { return before }
+	t.Cleanup(func() { stateRoots = prev })
+	_, alive := keptShell(t, before, t.TempDir())
+	_, gone := keptShell(t, before, filepath.Join(t.TempDir(), "removed-by-hand"))
+	stubLaunch(t)
+
+	r := repos.Repo{Name: "playerpulse", Path: repo, Env: repos.NixDevelop, GCRoots: t.TempDir()}
+	if _, err := Launch(r, "login fix", "fix it", ModeAuto, DefaultModel, DefaultRoot, false, ownAccount); err != nil {
+		t.Fatalf("Launch: %v", err)
+	}
+	if _, err := os.Lstat(gone); !os.IsNotExist(err) {
+		t.Errorf("a root left behind in the state directory's folder was not swept: %v", err)
+	}
+	if _, err := os.Lstat(alive); err != nil {
+		t.Errorf("a live checkout's root in the state directory's folder was swept: %v", err)
+	}
+}
+
 // Removing a worktree lets go of its dev shell, so the human's next garbage
 // collection can have it; a worktree that is kept keeps its root.
 func TestAWorktreeThatGoesTakesItsDevShellWithIt(t *testing.T) {
