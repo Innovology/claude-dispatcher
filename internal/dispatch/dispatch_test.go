@@ -210,7 +210,7 @@ func TestCleanupWorktree(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(wt, "wip.txt"), []byte("wip"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if CleanupWorktree(repo, wt) {
+	if CleanupWorktree(repo, wt, "") {
 		t.Fatal("dirty worktree must not be removed")
 	}
 	if _, err := os.Stat(wt); err != nil {
@@ -220,7 +220,7 @@ func TestCleanupWorktree(t *testing.T) {
 	if err := os.Remove(filepath.Join(wt, "wip.txt")); err != nil {
 		t.Fatal(err)
 	}
-	if !CleanupWorktree(repo, wt) {
+	if !CleanupWorktree(repo, wt, "") {
 		t.Fatal("clean worktree should be removed")
 	}
 	if _, err := os.Stat(wt); !os.IsNotExist(err) {
@@ -228,10 +228,10 @@ func TestCleanupWorktree(t *testing.T) {
 	}
 	// "Gone" is the contract, so a second call and a dispatch that never had
 	// a worktree both report gone rather than a spurious "kept".
-	if !CleanupWorktree(repo, wt) {
+	if !CleanupWorktree(repo, wt, "") {
 		t.Error("an already-removed worktree should report gone")
 	}
-	if !CleanupWorktree(repo, "") {
+	if !CleanupWorktree(repo, "", "") {
 		t.Error("a dispatch with no worktree should report gone")
 	}
 }

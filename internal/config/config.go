@@ -180,6 +180,20 @@ type Config struct {
 	// makes a dispatch indistinguishable from a worktree the human cut by
 	// hand, which on such a machine is the point.
 	BranchPrefix *string `toml:"branch_prefix,omitempty"`
+	// GCRoots is the directory a dispatch's dev shell is kept in as a nix GC
+	// root: one folder per checkout, named for its path with every "/" as
+	// "%", holding the profile `nix develop --profile` records. Unset is the
+	// state directory's own (gcroots/, beside worktrees/).
+	//
+	// It is a setting so the folder can be shared: a human whose own helper
+	// keeps its `nix develop` shells the same way points this at that
+	// directory, and a checkout opened both ways is one root rather than two,
+	// swept by whichever notices first that its checkout has gone.
+	//
+	// An absolute path, or one starting with ~. Anything else is ignored for
+	// the default, because nix reads a relative profile from where the client
+	// stands, which is the dispatch's worktree.
+	GCRoots string `toml:"gc_roots,omitempty"`
 }
 
 // DefaultBranchPrefix is what a dispatch's branch is called when nobody says
@@ -238,6 +252,19 @@ func (c *Config) EffectiveBranchPrefix() string {
 // the repository's other ones rather than under the state directory.
 func (c *Config) WorktreesBesideProject() bool {
 	return c != nil && strings.EqualFold(strings.TrimSpace(c.Worktrees), "project")
+}
+
+// GCRootsPath is GCRoots with ~ expanded, or "" when none is named or the one
+// named is not an absolute path.
+func (c *Config) GCRootsPath() string {
+	if c == nil {
+		return ""
+	}
+	p := ExpandHome(strings.TrimSpace(c.GCRoots))
+	if !filepath.IsAbs(p) {
+		return ""
+	}
+	return filepath.Clean(p)
 }
 
 // AppearancePath is AppearanceFile with ~ expanded, or "" when none is named.
@@ -370,9 +397,19 @@ func Save(c *Config) error {
 	b.WriteString("# string is no prefix at all, so the branch is the feature's name and a\n")
 	b.WriteString("# checkout folder beside the project carries the same name as its branch.\n")
 	if c.BranchPrefix == nil {
-		b.WriteString("# branch_prefix = \"\"\n\n")
+		b.WriteString("# branch_prefix = \"\"\n")
 	} else {
-		fmt.Fprintf(&b, "branch_prefix = %q\n\n", *c.BranchPrefix)
+		fmt.Fprintf(&b, "branch_prefix = %q\n", *c.BranchPrefix)
+	}
+	b.WriteString("# Where a session's `nix develop` shell is kept as a GC root, so garbage\n")
+	b.WriteString("# collection does not delete it while its checkout is there: one folder per\n")
+	b.WriteString("# checkout, its path with every / as %. Unset is gcroots/ in the state\n")
+	b.WriteString("# directory. Point it at the folder your own `nix develop --profile` helper\n")
+	b.WriteString("# keeps, laid out the same way, to share one root per checkout. Absolute or ~.\n")
+	if c.GCRoots == "" {
+		b.WriteString("# gc_roots = \"~/.local/state/dev-shells/gcroots\"\n\n")
+	} else {
+		fmt.Fprintf(&b, "gc_roots = %q\n\n", c.GCRoots)
 	}
 	b.WriteString("# The Linear token each product's backlog is read with, keyed by product\n")
 	b.WriteString("# name. A token sees one workspace and only the teams Linear granted it, so\n")

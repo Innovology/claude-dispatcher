@@ -81,6 +81,62 @@ func TestAppearanceFileSurvivesSaveAndLoad(t *testing.T) {
 	}
 }
 
+// gc_roots is a top-level scalar too, written after branch_prefix and before
+// the first table — where a TOML file would otherwise file it under that
+// table and the next save would drop it. Unset stays unset (the state
+// directory's own), and a path that is not absolute resolves to nothing,
+// because nix reads a relative profile from the worktree it stands in.
+func TestGCRootsSurviveSaveAndLoad(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	none := ""
+
+	if err := Save(&Config{Roots: []string{dir}, BranchPrefix: &none, GCRoots: "~/.local/state/shells/gcroots"}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	got, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got.GCRoots != "~/.local/state/shells/gcroots" {
+		t.Errorf("gc_roots = %q, want what was saved", got.GCRoots)
+	}
+	if got.BranchPrefix == nil || *got.BranchPrefix != "" {
+		t.Errorf("branch_prefix = %v beside gc_roots, want the empty one saved", got.BranchPrefix)
+	}
+	if want := dir + "/.local/state/shells/gcroots"; got.GCRootsPath() != want {
+		t.Errorf("GCRootsPath = %q, want %q", got.GCRootsPath(), want)
+	}
+
+	if err := Save(&Config{Roots: []string{dir}}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	back, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if back.GCRoots != "" || back.GCRootsPath() != "" {
+		t.Errorf("unset gc_roots came back as %q (%q)", back.GCRoots, back.GCRootsPath())
+	}
+	raw, err := os.ReadFile(Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !containsLine(string(raw), `# gc_roots = "~/.local/state/dev-shells/gcroots"`) {
+		t.Errorf("the written config does not show the key as a comment:\n%s", raw)
+	}
+
+	for _, rel := range []string{"gcroots", "./gcroots", "~user/gcroots"} {
+		if p := (&Config{GCRoots: rel}).GCRootsPath(); p != "" {
+			t.Errorf("GCRootsPath(%q) = %q, want none for a path that is not absolute", rel, p)
+		}
+	}
+	var nilCfg *Config
+	if nilCfg.GCRootsPath() != "" {
+		t.Error("a nil config resolved to a path")
+	}
+}
+
 func containsLine(s, want string) bool {
 	for _, ln := range splitLines(s) {
 		if ln == want {

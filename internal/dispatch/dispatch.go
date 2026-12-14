@@ -15,6 +15,7 @@ import (
 	"claude-dispatcher/internal/account"
 	"claude-dispatcher/internal/cause"
 	"claude-dispatcher/internal/config"
+	"claude-dispatcher/internal/gcroot"
 	"claude-dispatcher/internal/repos"
 	"claude-dispatcher/internal/state"
 	"claude-dispatcher/internal/supervisor"
@@ -173,7 +174,7 @@ func Launch(r repos.Repo, feature, prompt string, mode Mode, model Model, root R
 		Model:        string(model),
 		FanOut:       fanOut,
 		TmuxSocket:   r.Socket,
-		EnvCommand:   repos.EnvIn(r.Env, r.Path, worktree),
+		EnvCommand:   repos.EnvIn(r.Env, r.Path, worktree, r.GCRoots),
 		PaneShell:    r.Shell,
 		Color:        r.Color,
 		Account:      accountName(acct),
@@ -199,6 +200,11 @@ func Launch(r repos.Repo, feature, prompt string, mode Mode, model Model, root R
 	// the session's window open after claude exits so it stays available for
 	// inspection instead of vanishing.
 	cmd := launchCommand(d.ID, promptPath, d.PaneShell, mode, model, d.ConfigDir)
+	// A launch keeps a dev shell as a GC root (repos.EnvIn), so it is also
+	// where the roots of checkouts that have gone are let go of (ADR 0042): a
+	// worktree removed by hand, by the human's own tooling or before roots
+	// were kept leaves one holding a shell nothing will open again.
+	sweepRoots(r.GCRoots)
 	if err := newSession(SessionOf(d), worktree, cmd, d.EnvCommand); err != nil {
 		return d, failLaunch(d, err)
 	}
@@ -750,6 +756,22 @@ func reusedRootErr(branch string, root Root) error {
 		branch, root.Normalize(), RootDefault)
 }
 
+// stateRoots is the state directory's own folder for dev shells, gc_roots'
+// default. A seam, so that no test sweeps the human's own.
+var stateRoots = state.GCRootsDir
+
+// sweepRoots lets go of the roots of checkouts that have gone, under roots and
+// under the state directory's own folder (ADR 0042). A record keeps the
+// profile it was launched with, so a gc_roots changed after dispatches were
+// made leaves their roots where they were kept, and a sweep of only the folder
+// configured now would never reach them again.
+func sweepRoots(roots string) {
+	gcroot.Sweep(roots)
+	if own := stateRoots(); own != "" && !samePath(own, roots) {
+		gcroot.Sweep(own)
+	}
+}
+
 // CleanupWorktree removes a dispatch's worktree when git deems it safe (no
 // modified or untracked files); a dirty worktree is kept for inspection so
 // killing a dispatcher never discards unshipped work.
@@ -757,7 +779,21 @@ func reusedRootErr(branch string, root Root) error {
 // It reports whether the worktree is gone, not whether this call removed it:
 // an absent path (never had a worktree, or already cleaned up) is "gone", so
 // callers can report "kept" on false without special-casing.
-func CleanupWorktree(repoPath, worktreePath string) bool {
+//
+// Once it is gone, the dev shell env kept for it as a GC root goes too (ADR
+// 0042): the shell is now one nothing will open again, and the human's next
+// garbage collection should be able to have it. A kept worktree keeps its root.
+func CleanupWorktree(repoPath, worktreePath, env string) bool {
+	if !removeWorktree(repoPath, worktreePath) {
+		return false
+	}
+	gcroot.Forget(env)
+	return true
+}
+
+// removeWorktree is CleanupWorktree's git half: the worktree removed if git
+// will remove it, reporting whether it is gone.
+func removeWorktree(repoPath, worktreePath string) bool {
 	if worktreePath == "" {
 		return true
 	}

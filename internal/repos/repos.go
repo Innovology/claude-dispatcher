@@ -43,6 +43,10 @@ type Repo struct {
 	// Both default to something sensible and are overridable; see env.go.
 	Socket string
 	Env    string
+	// GCRoots is the directory the dev shell Env builds is kept in as a nix
+	// GC root, one folder per checkout (see GCRootsFor). Discover always
+	// fills it; "" — a Repo nobody resolved — keeps no root.
+	GCRoots string
 	// Shell is the interactive shell this repo's dispatch panes drop to when
 	// claude exits, or "" to let the session work it out from the tmux server
 	// it runs on. It rides on the repo because everything else a launch needs
@@ -158,6 +162,7 @@ func Discover(cfg *config.Config) []Repo {
 		// Read from the checkout the repo actually works in, which the pin above
 		// may just have changed.
 		r.Env = envFor(cfg, r.Name, r.Path)
+		r.GCRoots = GCRootsFor(cfg)
 		r.Shell = shellFor(cfg)
 		r.WorktreeRoot, r.WorktreePrefix = worktreeLayoutFor(cfg, r.GitDir, wts)
 		r.BranchPrefix = branchPrefixFor(cfg)
