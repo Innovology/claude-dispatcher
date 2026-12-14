@@ -36,6 +36,11 @@ import (
 // names the profile's generations after it: profile-1-link, profile-2-link.
 const profileName = "profile"
 
+// nameMax is the longest name a folder can have where nix runs (NAME_MAX, on
+// Linux and macOS alike). A checkout's whole path is one name in this layout,
+// so a deep enough one is longer than any folder can be called.
+const nameMax = 255
+
 // encode is the folder a checkout's root is kept in: its absolute path with
 // every "/" as "%".
 //
@@ -73,15 +78,16 @@ func decode(name string) (string, bool) {
 // Profile is the profile checkout's dev shell is kept as under roots, or ""
 // where it cannot be kept: no roots; roots that are not absolute, which nix
 // would resolve from wherever the client stands — the worktree, putting the
-// root in the feature's diff; a checkout encode refuses; or a path with
-// whitespace in it, since the env prefix is split on whitespace (tmux.cmdIn)
-// and cannot carry one.
+// root in the feature's diff; a checkout encode refuses, or one whose name
+// would be longer than a folder can be called; or a path with whitespace in
+// it, since the env prefix is split on whitespace (tmux.cmdIn) and cannot
+// carry one.
 func Profile(roots, checkout string) string {
 	if roots == "" || !filepath.IsAbs(roots) {
 		return ""
 	}
 	name, ok := encode(checkout)
-	if !ok {
+	if !ok || len(name) > nameMax {
 		return ""
 	}
 	p := filepath.Join(roots, name, profileName)
@@ -162,25 +168,30 @@ func ours(profile string) (string, bool) {
 	return dir, true
 }
 
-// Tend readies the profile env runs nix develop with, and drops the
-// generations it has finished with. It is called on each side of a client
-// that runs env: before, because nix writes a profile's generations beside it
-// and does not make the folder for them; after, because a shell that changed
-// is a new generation, and the one it replaced is still rooted until somebody
-// lets it go.
+// Tend readies the profile env runs nix develop with, drops the generations
+// it has finished with, and returns env as it can be run. It is called on each
+// side of a client that runs env: before, because nix writes a profile's
+// generations beside it and does not make the folder for them; after, because
+// a shell that changed is a new generation, and the one it replaced is still
+// rooted until somebody lets it go.
 //
 // Best effort, and silent: a root that could not be kept is a dev shell the
-// next collection may take, which is all it ever was before.
-func Tend(env string) {
-	_, profile := Cut(env)
+// next collection may take, which is all it ever was before. So a profile
+// whose folder cannot be made, or cannot be written to, is taken out of the
+// env it returns — a gc_roots pointed somewhere read-only, say. Left in, it
+// would cost the session rather than the root: nix develop --profile that
+// cannot write its profile exits before it runs anything.
+func Tend(env string) string {
+	bare, profile := Cut(env)
 	dir, ok := ours(profile)
 	if !ok {
-		return
+		return env
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return
+	if err := os.MkdirAll(dir, 0o755); err != nil || !writable(dir) {
+		return bare
 	}
 	_, _ = prune(profile)
+	return env
 }
 
 // prune drops a profile's generations older than the one it points at, and

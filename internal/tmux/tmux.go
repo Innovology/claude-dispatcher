@@ -153,9 +153,10 @@ func (s Server) ListSessions() []string {
 // A `nix develop` env that keeps its shell as a GC root (--profile, ADR 0042)
 // is tended on both sides of the run: nix will not make the folder it writes
 // the profile into, and a shell that changed leaves the generation it replaced
-// rooted until somebody drops it (gcroot.Tend).
+// rooted until somebody drops it (gcroot.Tend). A profile it cannot keep is
+// left out of the run, so a root that cannot be kept never costs the session.
 func (s Server) NewSession(name, dir, shellCommand, env string) error {
-	gcroot.Tend(env)
+	env = gcroot.Tend(env)
 	out, err := s.clientIn(dir, env, "new-session", "-d", "-s", name, "-c", dir, "--", "/bin/sh", "-c", shellCommand).CombinedOutput()
 	gcroot.Tend(env)
 	if err != nil {
@@ -498,9 +499,10 @@ func processParents() map[string]bool {
 // themselves is covered as well as one a record describes.
 //
 // A profile the env keeps its shell under is readied first, as at launch
-// (gcroot.Tend): the command runs as soon as it is handed back.
+// (gcroot.Tend): the command runs as soon as it is handed back. One it cannot
+// keep is left out, as at launch.
 func (s Server) AttachCmd(name, env string) *exec.Cmd {
-	gcroot.Tend(env)
+	env = gcroot.Tend(env)
 	var dir string
 	if strings.TrimSpace(env) != "" {
 		dir = s.sessionPath(name)

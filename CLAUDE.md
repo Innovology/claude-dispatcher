@@ -300,7 +300,9 @@
   of the client (`gcroot.Tend`): the folder made before, because nix will
   not; generations older than the current one dropped after, because a shell
   that changed leaves the old one rooted — a newer one is kept, since nix
-  writes the link before it switches. **Roots do not outlive their
+  writes the link before it switches — and a profile whose folder cannot be
+  made or written is left out of that run, because nix develop exits on a
+  profile it cannot write and a root is not worth the session. **Roots do not outlive their
   checkouts**: `x` and a tidy forget the root of the worktree they removed,
   and every launch sweeps folders whose checkout has gone. **Nothing outside
   the layout is removed**: a folder goes only when its name decodes to a path

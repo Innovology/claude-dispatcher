@@ -96,7 +96,11 @@ and the one it replaced stays rooted until somebody drops it. Every generation
 older than the current one is dropped. One newer than the current is kept: nix
 writes the link before it switches the profile onto it, so a newer link may
 belong to another client part way through. A profile that cannot be read
-prunes nothing.
+prunes nothing. And a profile whose folder cannot be made or written to (a
+`gc_roots` somewhere read-only, or a checkout whose path is longer than a
+folder can be called) is left out of that run: `nix develop --profile` that
+cannot write its profile exits before it runs anything, and a root is not
+worth the session it was kept for.
 
 **Roots do not outlive their checkouts.** Where this tool removes a worktree
 (`x`, through `CleanupWorktree`, and a tidy), it forgets the root that the
