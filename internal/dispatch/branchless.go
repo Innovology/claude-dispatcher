@@ -306,6 +306,14 @@ func LaunchBranchless(s Scope, feature, prompt string, mode Mode, model Model, f
 			trusted = false
 		}
 	}
+	// And every repo's agents, skills and commands, which claude reads from the
+	// folder a session starts in and not from below a directory it is given, so
+	// on the project layout it would find none of them (repoconfig.go).
+	var checkouts []string
+	for _, r := range s.Repos {
+		checkouts = append(checkouts, r.Path)
+	}
+	linkRepoConfig(home, acct.Env(), checkouts)
 
 	mode, model = mode.Normalize(), model.Normalize()
 	prompt = strings.TrimRight(withFanOut(withContract(prompt, mode, BranchNone), fanOut), "\n")
