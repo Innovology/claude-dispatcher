@@ -306,6 +306,14 @@ func LaunchBranchless(s Scope, feature, prompt string, mode Mode, model Model, f
 			trusted = false
 		}
 	}
+	// And every repo's agents, skills and commands, which claude reads from the
+	// folder a session starts in and not from below a directory it is given, so
+	// on the project layout it would find none of them (repoconfig.go).
+	var checkouts []string
+	for _, r := range s.Repos {
+		checkouts = append(checkouts, r.Path)
+	}
+	linkRepoConfig(home, acct.Env(), checkouts)
 
 	mode, model = mode.Normalize(), model.Normalize()
 	prompt = strings.TrimRight(withFanOut(withContract(prompt, mode, BranchNone), fanOut), "\n")
@@ -383,7 +391,10 @@ func BranchlessBrief(s Scope, feature string) string {
 		"- `git` and `gh` answer from inside a checkout (`git -C <checkout> …`, or `cd` there for `gh`) " +
 		"and see every branch and pull request, so nothing needs checking out to be read.\n" +
 		"- These checkouts are shared with the human and with any session they run there. Read them; " +
-		"do not edit, commit, or switch branches in them.\n")
+		"do not edit, commit, or switch branches in them.\n" +
+		"- Each repository's own agents, skills and commands (its `.claude/` folder) are offered here too. " +
+		"Where two repositories offer one name, the one offered is the first's in the table above, or, in a " +
+		"session resumed after taking a branch, that branch's repository's.\n")
 	fmt.Fprintf(&b, "\n## When the conversation turns into work\n\n"+
 		"It can, and work goes on a branch of its own, one of two ways.\n\n"+
 		"- **Do it here.** `%[1]s worktree --repo <repo> <name>` moves this conversation onto a branch: "+

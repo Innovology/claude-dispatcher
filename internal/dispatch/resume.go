@@ -224,6 +224,11 @@ func resume(d *state.Dispatch, prompt string) (ResumeMode, string, error) {
 		if err := rebuildTaken(d); err != nil {
 			return "", "", err
 		}
+		// Its repositories' agents, skills and commands, linked again: claude
+		// reads them only as a session starts, the branch it took since decides
+		// a clash from now on, and a conversation launched before they were
+		// linked has none (repoconfig.go).
+		linkRepoConfig(dir, d.ConfigDir, offeredFrom(d))
 	} else if _, err := os.Stat(dir); os.IsNotExist(err) {
 		if d.RepoPath == "" || d.Branch == "" {
 			return "", "", fmt.Errorf("%s is gone and there is not enough on the record to rebuild it", dir)
