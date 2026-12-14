@@ -387,7 +387,22 @@
   trust left a conversation launched before the fix on the dialog, unattended,
   for three hours. The folder a clone's sibling worktrees sit in holds the
   human's other repositories, so it gets nothing; claude asks there, and the
-  record says so. **It starts as a conversation and can turn into work** — "start a
+  record says so. **Each repo's agents, skills and commands are linked into
+  its folder** (`linkRepoConfig`), reported as "code-adversary agent isn't
+  found". claude reads `.claude/` from the folder it starts in and from the
+  root of each `--add-dir`, never below it, so a project folder offered
+  nothing. The conversation ran a general-purpose stand-in told to read the
+  definition, without the definition's read-only tool list. Each checkout as an
+  `--add-dir` would load them but cannot settle a clash: design-system defines
+  its own `code-adversary`, and on 2.1.337 the last directory wins an agent and
+  the first wins a skill. The start folder beats both, so the links give one
+  winner: the taken branch's checkout, then the repo it is on, then scope
+  order. Only trusted repos are linked (`trustedIn`), because a link into a
+  folder trusted on our word vouches for the repo, and an agent can declare
+  hooks. claude reads them only at start, so every link is made again at
+  launch and resume (`offeredFrom`), which is also how a conversation from
+  before this gets them. Anything there that is not a link is the
+  conversation's own and is kept. **It starts as a conversation and can turn into work** — "start a
   conversation about the project but then evolve into either a [dispatcher on a
   branch] or an orchestrator". The contract says the human's checkouts are read
   and never changed, and that work goes onto a branch first. Two verbs, run from
