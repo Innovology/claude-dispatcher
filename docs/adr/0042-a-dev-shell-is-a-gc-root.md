@@ -113,9 +113,11 @@ were kept.
 
 **Nothing outside the layout is removed.** A folder is swept only when its
 name is one the encoding could have written, its decoded path does not exist
-(an error other than "does not exist", such as a permission or an unmounted
-disk, keeps it), and it holds nothing but `profile` and `profile-N-link`
-symlinks. A file, a folder, or any other name in it means it is not only ours.
+(an error other than "does not exist", such as a permission, keeps it), and it
+holds nothing but `profile` and `profile-N-link` symlinks. A checkout on a
+disk that is not mounted reads as missing, because the folder it is mounted on
+is there and empty, so its root goes, as `git worktree prune` would take its
+worktree. The next session there builds the shell again. A file, a folder, or any other name in it means it is not only ours.
 That is what makes a directory shared with the human's helper safe to sweep
 from both sides.
 

@@ -292,9 +292,12 @@ func Forget(env string) bool {
 // holds nothing but a profile and its generations, reporting the checkout.
 //
 // "Gone" is the filesystem saying it does not exist: a checkout it cannot
-// answer for — no permission, a mount that is not up — keeps its root. And a
-// folder holding anything nix would not have written there is not only ours,
-// so it stays.
+// answer for — no permission to look — keeps its root. A checkout on a disk
+// that is not mounted is not one of those: the folder it was mounted on is
+// there and empty, so the path reads as missing, its root goes, and the next
+// session there builds its shell again. git's own `worktree prune` reads it
+// the same way, for the same reason. And a folder holding anything nix would
+// not have written there is not only ours, so it stays.
 func drop(dir string) (string, bool) {
 	checkout, ok := decode(filepath.Base(dir))
 	if !ok {
