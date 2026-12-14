@@ -304,7 +304,10 @@
   made or written is left out of that run, because nix develop exits on a
   profile it cannot write and a root is not worth the session. **Roots do not outlive their
   checkouts**: `x` and a tidy forget the root of the worktree they removed,
-  and every launch sweeps folders whose checkout has gone. **Nothing outside
+  and every launch sweeps folders whose checkout has gone — in `gc_roots`
+  and in the state directory's own, because a record keeps the profile it
+  was launched with and a changed `gc_roots` would otherwise strand every
+  root kept before it. **Nothing outside
   the layout is removed**: a folder goes only when its name decodes to a path
   the filesystem says does not exist and it holds only a profile and its
   generations; a path holding a `%` (it would decode to another) or

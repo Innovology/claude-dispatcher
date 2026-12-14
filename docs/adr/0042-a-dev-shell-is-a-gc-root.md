@@ -109,7 +109,10 @@ A tidy is asked for to free the disk, and the next thing after one is usually
 a collection, so the shell has to be the collector's at once. Every launch also
 sweeps the roots directory for folders whose checkout no longer exists, which
 covers worktrees removed by hand, by the human's own tooling, or before roots
-were kept.
+were kept. Where `gc_roots` names another directory, the launch sweeps the
+state directory's own as well: records keep the profile they were launched
+with, so the roots kept before `gc_roots` changed stay where they are, and a
+sweep of only the directory configured now would never reach them again.
 
 **Nothing outside the layout is removed.** A folder is swept only when its
 name is one the encoding could have written, its decoded path does not exist
@@ -146,8 +149,10 @@ from both sides.
 - Sessions the human started and attaches to from the product panel (ADR 0015)
   are attached under the repo's env as before, with no profile. Their shells
   belong to whatever started them, and the human's own helper roots its own.
-- Changing `gc_roots` leaves earlier roots where they were. Records still name
-  them, so `x` and a tidy still forget them, but the launch sweep reads only
-  the directory configured now.
+- Changing `gc_roots` leaves earlier roots where they were, and the records
+  that name them go on keeping their shells there. `x` and a tidy still
+  forget them, and the launch sweeps the state directory's folder beside the
+  configured one, so moving off the default strands nothing. A move from one
+  folder of the human's own to another leaves the first to whatever keeps it.
 - Windows has no nix to run, and a path that is not slash-separated is never
   encoded, so nothing there changes.

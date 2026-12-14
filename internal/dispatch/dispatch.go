@@ -204,7 +204,7 @@ func Launch(r repos.Repo, feature, prompt string, mode Mode, model Model, root R
 	// where the roots of checkouts that have gone are let go of (ADR 0042): a
 	// worktree removed by hand, by the human's own tooling or before roots
 	// were kept leaves one holding a shell nothing will open again.
-	gcroot.Sweep(r.GCRoots)
+	sweepRoots(r.GCRoots)
 	if err := newSession(SessionOf(d), worktree, cmd, d.EnvCommand); err != nil {
 		return d, failLaunch(d, err)
 	}
@@ -754,6 +754,22 @@ func reusedRootErr(branch string, root Root) error {
 	}
 	return fmt.Errorf("%s already exists, so it cannot be cut from %s — dispatch under a different feature name, or leave the root branch on %s to carry on where it left off",
 		branch, root.Normalize(), RootDefault)
+}
+
+// stateRoots is the state directory's own folder for dev shells, gc_roots'
+// default. A seam, so that no test sweeps the human's own.
+var stateRoots = state.GCRootsDir
+
+// sweepRoots lets go of the roots of checkouts that have gone, under roots and
+// under the state directory's own folder (ADR 0042). A record keeps the
+// profile it was launched with, so a gc_roots changed after dispatches were
+// made leaves their roots where they were kept, and a sweep of only the folder
+// configured now would never reach them again.
+func sweepRoots(roots string) {
+	gcroot.Sweep(roots)
+	if own := stateRoots(); own != "" && !samePath(own, roots) {
+		gcroot.Sweep(own)
+	}
 }
 
 // CleanupWorktree removes a dispatch's worktree when git deems it safe (no
