@@ -186,6 +186,49 @@ or a folder whose every entry is a checkout of one repository. A folder that
 holds the human's other repositories as well holds none, here as at launch. A
 resume that leaves any folder untrusted says so on the record, as a launch does.
 
+**Each repo's agents, skills and commands are offered in the conversation's
+own folder.** Reported as "code-adversary agent isn't found for some reason
+anymore". A conversation on player-app was told "Agent type 'code-adversary'
+not found" while every dispatch of that repo had the agent. It then ran a
+general-purpose agent told to read the definition, so the review went ahead
+without the definition's tool list (Read, Grep, Glob, Bash), which is the one
+thing that kept the reviewer from editing. Claude Code reads agents, skills and
+commands from the `.claude` of the folder a session starts in, and from the
+root of each directory it is given with `--add-dir`, never from below that
+root. On a project layout the directory given is the project folder, and the
+definitions are a level down in every checkout. No conversation on that layout
+had ever had them; this was the first to ask for one.
+
+Giving claude each checkout as a directory of its own would load them, but it
+cannot settle a clash. design-system, in the same product, defines a
+`code-adversary` of its own for its own repo. Measured on claude 2.1.337, the
+last directory given wins an agent and the first one given wins a skill, so no
+order of directories makes the conversation's own repo win both. The folder a
+session starts in beats every directory it is given, for agents and skills
+alike. So the launch links each repo's entries into the conversation's folder
+(`linkRepoConfig`): `.claude/agents`, `skills` and `commands`, one link per
+entry. Where two repos offer one name, the first linked keeps it. That is the
+checkout the conversation took a branch in, then the repo it is on, then the
+rest of the product in scope order, so a whole-product conversation goes by
+name. The comparison is case-blind, as a case-blind disk and claude's lookup
+are. Settings, hooks and agent memory are left out: they configure or record
+work in a checkout, and the conversation works in none of the human's.
+
+A link vouches for the repo, because the folder is trusted on our word and an
+agent can declare hooks and MCP servers of its own. So a repo's entries are
+linked only where the human already trusts it, in the session's account or
+their own login (`trustedIn`, over the keys `heldTrustKeys` reads), the same
+rule trust inheritance follows. Claude reads the entries once, as the session
+starts; measured, a link made mid-session is not offered. So every link in
+the folder is made again at each launch and each resume (`offeredFrom` reads
+the order back off the record). This brings in an agent the repo has added
+since, drops one it removed, and makes a branch taken since win a clash. It is
+also how a conversation launched before this, like the one that reported it,
+gets them. Anything in those folders that is not a link is the conversation's
+own, and keeps its name ahead of every repo's. A link the system will not make
+(Windows without Developer Mode) leaves the conversation as every one was
+before.
+
 The other fix offered, starting the session in the
 root branch's checkout, would have given up the folder whose CLAUDE.md is the
 brief and keys the transcript. It would also have left a branch the
@@ -227,6 +270,12 @@ mean asking.
   repo is trusted, so a conversation over a product opens without a dialog.
   The exception is a folder that holds more than its repo, which only the
   human can trust.
+- The conversation's folder holds `.claude/agents`, `skills` and `commands`
+  linking to its trusted repos' own entries, made again at every start. The
+  brief says where two repos share a name, whose is offered. A clash is still
+  one name for two repos' definitions: work in the repo that lost it gets the
+  other's until a resume after taking a branch there, or is sent out to a
+  dispatcher of its own.
 - Kill and tidy remove the worktree a conversation cut (`RemovableCheckout`),
   never one it only went into, and never its folder. Resume rebuilds the one
   it cut, on its branch, as it rebuilds any dispatch's worktree.
